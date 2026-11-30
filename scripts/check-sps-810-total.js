@@ -141,7 +141,7 @@ var root = path.resolve(__dirname, "..");
 var html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 var sw = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 var sync = fs.readFileSync(path.join(root, "supabase/functions/sps-sync/index.js"), "utf8");
-eq(html.indexOf("sps-map.js?b=8") >= 0, "sps-map cache bust");
+eq(html.indexOf("sps-map.js?b=9") >= 0, "sps-map cache bust");
 eq(sw.indexOf('const CACHE = "smackin-inv-v319"') >= 0, "cache v258");
 eq(sw.indexOf("smackin-inv-v250") < 0, "old cache gone");
 eq(sync.indexOf("SPS.fileFlags") >= 0, "sync uses fileFlags");
