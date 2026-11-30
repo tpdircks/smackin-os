@@ -235,7 +235,7 @@ DB.importDemand(remapCases.map(function (row, i) {
   var sw = read("service-worker.js");
   var sync = read("supabase/functions/sps-sync/index.js");
   eq(html.indexOf('src="demand.js?b=8"') >= 0, "demand cache bust");
-  eq(html.indexOf('src="sps-map.js?b=8"') >= 0, "sps-map cache bust");
+  eq(html.indexOf('src="sps-map.js?b=9"') >= 0, "sps-map cache bust");
   eq(html.indexOf('src="db.js?b=112"') >= 0, "db cache bust");
   eq(html.indexOf('src="demand-flavor-remap.js?b=1"') >= 0, "flavor remap script");
   eq(sw.indexOf('const CACHE = "smackin-inv-v319"') >= 0, "cache v258");
