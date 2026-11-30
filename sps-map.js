@@ -48,7 +48,16 @@
   var BAGS_PER_CASE = 72;
   // v328 (TSO-16): exact UPCs that a description rule could misread.
   // 085007304991 is "6/12 4 oz Arod Honey BBQ" (Vistar SMA04991), item B4-L04.
-  var UPC_FLAVOR = { "085007304991": "Honey BBQ (A-Rod)" };
+  // v329: Bass Pro (563ALLSMACKINSU, Prairie du Chien DC) sends only "SMACKIN SUNFLOWER SEEDS"
+  // as the description, with the flavor in ProductColorDescription. Map by UPC.
+  // 860008266217 = Bass Pro SKU 4156446 GARLIC PARM 4OZ, 860008266279 = 4156448 DILL PICKLE 4OZ,
+  // 850047865984 = 4156451 CHED JALAPENO 4OZ.
+  var UPC_FLAVOR = {
+    "085007304991": "Honey BBQ (A-Rod)",
+    "860008266217": "Garlic Parmesan",
+    "860008266279": "Dill Pickle",
+    "850047865984": "Cheddar Jalapeno"
+  };
   // v328 (TSO-16): VP48 on Vistar is "54 1.5 oz Sunflower Seeds Variety Bucket"
   // (buyer SMA55729, UPC 085004786591, $45 per unit). One unit is one bucket of
   // 54 x 1.5 oz bags, the same 54 the OS uses for BUCK / VP-54. It is not a
