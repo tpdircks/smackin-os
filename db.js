@@ -2142,8 +2142,16 @@ window.DB = (function () {
   // ---- Demand lines (SPS 850 + ShipIQ import) ----
   const DMD_COLS = ["batch_id","batch_label","source","partner","po","dc","flavor","flavor_code","uom","qty","cases","bags","unit_price","due_date","load","status","notes","imported_by"];
   function cleanDmd(r) { const o = {}; DMD_COLS.forEach(k => { if (r[k] !== undefined) o[k] = r[k]; }); return o; }
-  // Import a batch of demand rows. Idempotent per PO: any existing Open lines whose (source,po) is
+  // Import a batch of demand rows. Idempotent per PO: any existing Open/New lines whose (source,po) is
   // in this batch are deleted first, so re-dropping an updated export replaces rather than duplicates.
+  // v328 (TSO-15): a re-import never reopens or replaces a line that is already Complete (or any other
+  // closed status). A batch row that matches a closed line on source + partner + PO + DC + flavor is
+  // skipped, so the closed line keeps its status and no Open twin is created.
+  function dmdKey(r) {
+    return [r.source || "", r.partner || "", r.po || "", r.dc || "", r.flavor_code || r.flavor || ""]
+      .map(function (x) { return String(x).trim().toLowerCase(); }).join("|");
+  }
+  function dmdOpenish(st) { st = String(st || "Open"); return st === "Open" || st === "New"; }
   async function importDemand(rows, meta, op) {
     meta = meta || {}; op = op || "";
     const batch_id = meta.batch_id || ("B-" + Date.now().toString(36));
@@ -2151,19 +2159,38 @@ window.DB = (function () {
     const now = new Date().toISOString();
     const clean = rows.map(r => Object.assign(cleanDmd(r), { batch_id, batch_label: label, status: r.status || "Open", imported_by: op }));
     const poKeys = {}; clean.forEach(r => { poKeys[(r.source || "") + "|" + (r.po || "")] = true; });
-    const logEntry = { a: "Demand imported", d: label + " — " + clean.length + " lines", u: op, t: now };
+    let kept = 0;
+    const keepClosed = function (closedRows) {
+      const done = {};
+      (closedRows || []).forEach(function (r) { if (!dmdOpenish(r.status)) done[dmdKey(r)] = true; });
+      const out = clean.filter(function (r) { return !done[dmdKey(r)]; });
+      kept = clean.length - out.length;
+      return out;
+    };
+    let fresh = clean;
     if (mode === "cloud") {
-      // remove prior Open lines for the same source|po (replace semantics)
+      // remove prior Open/New lines for the same source|po (replace semantics); closed lines stay
       const keys = Object.keys(poKeys);
-      for (const k of keys) { const [src, po] = k.split("|"); await must(sb.from("demand_lines").delete().eq("source", src).eq("po", po).eq("status", "Open"), "demand_lines"); }
-      for (let i = 0; i < clean.length; i += 100) await must(sb.from("demand_lines").insert(clean.slice(i, i + 100)), "demand_lines");
-      await cloud.addLog(logEntry); await cloud.loadAll();
+      const closed = [];
+      for (const k of keys) {
+        const [src, po] = k.split("|");
+        await must(sb.from("demand_lines").delete().eq("source", src).eq("po", po).in("status", ["Open", "New"]), "demand_lines");
+        const left = await sb.from("demand_lines").select("id,source,partner,po,dc,flavor,flavor_code,status").eq("source", src).eq("po", po).limit(5000);
+        if (left.error) throw new Error("demand_lines: " + left.error.message);
+        (left.data || []).forEach(function (r) { closed.push(r); });
+      }
+      fresh = keepClosed(closed);
+      for (let i = 0; i < fresh.length; i += 100) await must(sb.from("demand_lines").insert(fresh.slice(i, i + 100)), "demand_lines");
+      await cloud.addLog({ a: "Demand imported", d: label + " — " + fresh.length + " lines" + (kept ? " (" + kept + " already Complete, kept as is)" : ""), u: op, t: now });
+      await cloud.loadAll();
     } else {
-      cache.demandLines = (cache.demandLines || []).filter(r => !(r.status === "Open" && poKeys[(r.source || "") + "|" + (r.po || "")]));
-      clean.forEach(c => { c.id = "DMD-" + Math.random().toString(36).slice(2, 9); c.created_at = now; cache.demandLines.unshift(c); });
-      local.addLog(logEntry); local.save();
+      cache.demandLines = (cache.demandLines || []).filter(r => !(dmdOpenish(r.status) && poKeys[(r.source || "") + "|" + (r.po || "")]));
+      fresh = keepClosed(cache.demandLines.filter(r => poKeys[(r.source || "") + "|" + (r.po || "")]));
+      fresh.forEach(c => { c.id = "DMD-" + Math.random().toString(36).slice(2, 9); c.created_at = now; cache.demandLines.unshift(c); });
+      local.addLog({ a: "Demand imported", d: label + " — " + fresh.length + " lines" + (kept ? " (" + kept + " already Complete, kept as is)" : ""), u: op, t: now });
+      local.save();
     }
-    emit(); return { ok: true, count: clean.length, batch_id };
+    emit(); return { ok: true, count: fresh.length, kept: kept, batch_id };
   }
   function demandApi() { return (typeof window !== "undefined" && window.DEMAND) ? window.DEMAND : null; }
   async function reconcileDemandOpen(rows, meta, op) {

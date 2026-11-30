@@ -114,7 +114,7 @@ assert(html.indexOf("raw-exp.js?b=5") >= 0, "script bust");
 assert(html.indexOf('var EMBEDDED = "smackin-inv-v319"') >= 0, "embedded build");
 assert(read("build-id.txt").trim() === "smackin-inv-v319", "build id");
 assert(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v319"') >= 0, "escape build");
-assert(html.indexOf("db.js?b=111") >= 0, "db bust");
+assert(html.indexOf("db.js?b=112") >= 0, "db bust");
 
 if (failed) {
   console.error(failed + " failed");

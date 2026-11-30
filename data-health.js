@@ -55,6 +55,13 @@
       });
       html += '<div class="ex bad"><b>past due, no SPS invoice.</b> ' + list.slice(0, 12).join("; ") + ". These stay open. This screen does not close them.</div>";
     }
+    // v328 (TSO-15): Target POs with a ship date before this week are exceptions, not open demand.
+    if (safety.flags.indexOf("Target PO before this week") >= 0) {
+      var tl = (safety.targetStale || []).slice(0, 12).map(function (g) {
+        return esc(g.partner) + " PO " + esc(g.po) + " (ship " + esc(g.ship) + ", " + Math.round(Number(g.bags) || 0).toLocaleString("en-US") + " bags)";
+      });
+      html += '<div class="ex bad"><b>Target PO before this week.</b> ' + tl.join("; ") + ". Not counted as open demand. Confirm in SPS whether it shipped. This screen does not close them.</div>";
+    }
     return html;
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }

@@ -151,7 +151,7 @@ var sw = read("service-worker.js");
 var app = read("app.js");
 var sync = read("supabase/functions/sps-sync/index.js");
 var auto = read("demand-autoclose.js");
-eq(html.indexOf('src="sps-map.js?b=7"') >= 0, "sps-map cache bust");
+eq(html.indexOf('src="sps-map.js?b=8"') >= 0, "sps-map cache bust");
 eq(app.indexOf('dmComplete:"Complete"') >= 0, "complete filter label");
 eq(app.indexOf("'Complete'") >= 0 && app.indexOf("dmComplete") >= 0, "complete option");
 eq(app.indexOf("function orderWaiting") >= 0, "open list ignores SPS tracking");

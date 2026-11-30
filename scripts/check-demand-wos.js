@@ -23,5 +23,5 @@ assert.strictEqual(cov[0].after4, 26312);
 assert.strictEqual(cov[0].due, "2026-11-02");
 var src = fs.readFileSync(__dirname + "/../demand-wos.js", "utf8");
 assert(!/[\u2013\u2014]/.test(src), "no em or en dashes");
-assert(fs.readFileSync(__dirname + "/../index.html", "utf8").indexOf("demand-wos.js?b=2") >= 0, "cache-bust");
+assert(fs.readFileSync(__dirname + "/../index.html", "utf8").indexOf("demand-wos.js?b=3") >= 0, "cache-bust");
 console.log("check-demand-wos OK");
