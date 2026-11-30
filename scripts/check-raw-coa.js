@@ -124,7 +124,7 @@ assert(html.indexOf("coa-docs.js?b=2") >= 0, "coa docs script");
 assert(html.indexOf('var EMBEDDED = "smackin-inv-v319"') >= 0, "embedded build");
 assert(read("build-id.txt").trim() === "smackin-inv-v319", "build id");
 assert(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v319"') >= 0, "escape build");
-assert(html.indexOf("db.js?b=111") >= 0, "db bust");
+assert(html.indexOf("db.js?b=112") >= 0, "db bust");
 assert(read("receiving-sop.js").indexOf("afterHoldLogReleased") >= 0, "hold log release notifies COA");
 
 if (failed) {

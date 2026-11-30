@@ -259,6 +259,9 @@
     }
     (ctx.demand || []).forEach(function (d) {
       if (!d || String(d.status || "Open") !== "Open") return;
+      // v328 (TSO-15): a Target PO with a ship date before this week is an exception, not open demand.
+      var D = typeof window !== "undefined" ? window.DEMAND : (typeof globalThis !== "undefined" ? globalThis.DEMAND : null);
+      if (D && typeof D.isStaleTarget === "function" && D.isStaleTarget(d, ctx.today || "")) return;
       var f = canonicalFlavor(d.flavor);
       if (!f || /^unmapped/i.test(f)) return;
       var r = row(f);

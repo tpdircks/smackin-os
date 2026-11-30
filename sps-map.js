@@ -16,7 +16,7 @@
     "Dill Pickle": "S05", "Cracked Pepper": "S06", "Cheddar Jalapeno": "S07", "Ranch": "S08",
     "Maple Brown Sugar": "S09", "Lemon Pepper": "S10", "Sour Cream & Onion": "S11",
     "Cheeseburger": "L25", "PCA Pizza": "L20", "Variety Pack": "VP48",
-    "Cotton Candy": "L56",
+    "Cotton Candy": "L56", "Honey BBQ (A-Rod)": "L04",
     "Cashews BBQ": "NUTS-BBQ", "Cashews Cinnamon Churro": "NUTS-CINNAMONCHURRO",
     "Mini Bucket Mixed": "SMA77037"
   };
@@ -28,6 +28,8 @@
     [/cashews?\b.*\b(cinnamon|churro)\b|\b(cinnamon|churro)\b.*\bcashews?\b/i, "Cashews Cinnamon Churro"],
     [/mini\s*bucket/i, "Mini Bucket Mixed"],
     [/cotton\s*candy/i, "Cotton Candy"],
+    // v328 (TSO-16): A-Rod Honey BBQ is B4-L04. It must win before the generic BBQ rule.
+    [/\ba-?rod\b|honey\s*bbq/i, "Honey BBQ (A-Rod)"],
     [/cinnamon|churro/i, "Cinnamon Churro"],
     [/garlic|parm|\bgrlc\b|prmsn|\bgrl\b|\bprm\b/i, "Garlic Parmesan"],
     [/backyard|bbq|barbe|\bbyrd\b/i, "Backyard BBQ"],
@@ -44,6 +46,15 @@
     [/original|\bog\b|\borig\b/i, "OG Original"]
   ];
   var BAGS_PER_CASE = 72;
+  // v328 (TSO-16): exact UPCs that a description rule could misread.
+  // 085007304991 is "6/12 4 oz Arod Honey BBQ" (Vistar SMA04991), item B4-L04.
+  var UPC_FLAVOR = { "085007304991": "Honey BBQ (A-Rod)" };
+  // v328 (TSO-16): VP48 on Vistar is "54 1.5 oz Sunflower Seeds Variety Bucket"
+  // (buyer SMA55729, UPC 085004786591, $45 per unit). One unit is one bucket of
+  // 54 x 1.5 oz bags, the same 54 the OS uses for BUCK / VP-54. It is not a
+  // 72-bag 4 oz case.
+  var BAGS_PER_BUCKET15 = 54;
+  var BUCKET15_UPC = { "085004786591": 1 };
   var VARIETY_4PACK = ["Cinnamon Churro", "Garlic Parmesan", "Cheddar Jalapeno", "Backyard BBQ"];
   var BAGS_PER_VARIETY = 12;
   var DOC_LABEL = { "850": "850 Purchase Order", "855": "855 Order Ack", "856": "856 Ship Notice", "810": "810 Invoice" };
@@ -290,10 +301,14 @@
       poType: String(oh.PrimaryPOTypeCode || ""),
       termsDays: num(terms.TermsNetDueDays),
       shipTo: ship, billTo: bill,
+      // v328 (TSO-15): Target sends 037 (ship not before) and 038 (ship no
+      // later than, the cancel date) instead of 010 / 001.
       dates: {
         requestedDelivery: dateByQual(h.Dates, "002"),
-        requestedShip: dateByQual(h.Dates, "010"),
-        cancelAfter: dateByQual(h.Dates, "001")
+        requestedShip: dateByQual(h.Dates, "010") || dateByQual(h.Dates, "037"),
+        cancelAfter: dateByQual(h.Dates, "001") || dateByQual(h.Dates, "038"),
+        shipNotBefore: dateByQual(h.Dates, "037"),
+        shipNoLater: dateByQual(h.Dates, "038")
       },
       headerNotes: joinNotes(h.Notes),
       totalQty: num(qt.Quantity), totalUom: String(qt.QuantityUOM || ""),
@@ -638,7 +653,14 @@
     var buyer = buyerCode(line);
     if (/SMA77037/.test(buyer) || /mini\s*bucket/i.test(desc)) return "minibucket";
     if (/SMA55478|SMA55479/.test(buyer) || /\bcashews?\b/i.test(desc)) return "cashew";
+    if (isBucket15(line)) return "bucket15";
     return "seed4";
+  }
+  function isBucket15(line) {
+    var desc = String((line && line.description) || "");
+    var upc = String((line && line.upc) || "");
+    if (BUCKET15_UPC[upc] || /SMA55729/.test(buyerCode(line))) return true;
+    return /\b54\b[^\n]*1\.5\s*oz[^\n]*bucket/i.test(desc);
   }
   function casesBags(line) {
     var qty = Number(line.qty) || 0;
@@ -648,7 +670,17 @@
     if (kind === "seed4" && isVarietyFourPack(desc)) {
       return { flavor: "Variety Pack", code: FLAVOR_CODES["Variety Pack"], cases: qty, bags: 0, components: true, packQty: qty, pack: "seed4" };
     }
-    var flavor = flavorFromDesc(desc);
+    if (kind === "bucket15") {
+      var units = qty;
+      var eachBags = /each|^ea$|\bea\b/i.test(uom);
+      return {
+        flavor: "Variety Pack", code: FLAVOR_CODES["Variety Pack"],
+        cases: eachBags ? Math.round(qty / BAGS_PER_BUCKET15) : units,
+        bags: eachBags ? qty : units * BAGS_PER_BUCKET15,
+        components: false, pack: "bucket15"
+      };
+    }
+    var flavor = UPC_FLAVOR[String(line.upc || "")] || flavorFromDesc(desc);
     if (kind === "cashew" && flavor !== "Cashews BBQ" && flavor !== "Cashews Cinnamon Churro") {
       flavor = /churro|cinnamon|SMA55479/i.test(desc + " " + buyerCode(line)) ? "Cashews Cinnamon Churro" : "Cashews BBQ";
     }
@@ -713,8 +745,46 @@
     return " [[SPSSTAGE:" + id + "]]" + (human ? "[[SPSNOTE:" + human + "]]" : "");
   }
   var BUILD_SKIP = { "asn-accepted": 1, "invoice-pending": 1, "complete": 1 };
-  function countsForBuild(line) {
+  // v328 (TSO-15): a Target PO whose ship date is before this week (Monday,
+  // America/Denver) is an exception, not open demand. Status is not changed;
+  // Data Health lists it until SPS confirms it shipped or is still open.
+  // Same rule as DEMAND.isStaleTarget in demand.js. Keep the two in step.
+  function denverTodayISO(now) {
+    var d = now instanceof Date ? now : new Date(now || Date.now());
+    try {
+      var parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+      var o = {};
+      parts.forEach(function (p) { o[p.type] = p.value; });
+      return o.year + "-" + o.month + "-" + o.day;
+    } catch (e) { return d.toISOString().slice(0, 10); }
+  }
+  function weekStartISO(today) {
+    var d = new Date(String(today || denverTodayISO()) + "T12:00:00Z");
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
+  }
+  function lineDueISO(v) {
+    var t = String(v || "").trim();
+    var m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[1] + "-" + m[2] + "-" + m[3];
+    m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+    if (!m) return "";
+    var y = +m[3]; if (y < 100) y += 2000;
+    return y + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
+  }
+  function isStaleTarget(line, today) {
+    if (!line) return false;
+    var p = String(line.partner || "").trim();
+    if (!(p === "2241" || /target/i.test(p))) return false;
+    var st = String(line.status || "Open");
+    if (st !== "Open" && st !== "New") return false;
+    var due = lineDueISO(line.due_date);
+    if (!due) return false;
+    return due < weekStartISO(today || denverTodayISO());
+  }
+  function countsForBuild(line, today) {
     if (!line || String(line.status || "Open") !== "Open") return false;
+    if (isStaleTarget(line, typeof today === "string" ? today : "")) return false;
     var sps = String(line.source || "") === "SPS" || String(line.imported_by || "") === "SPS Feed" || String(line.batch_id || "") === "SPS-FEED";
     if (!sps) return true;
     var m = String(line.notes || "").match(/\[\[SPSSTAGE:([a-z0-9-]+)\]\]/);
@@ -732,6 +802,16 @@
     return /\[\[SPS\]\]/.test(String(o.notes || ""));
   }
 
+  // v328 (TSO-15): ship and cancel dates on every SPS line (Target sends 037 / 038).
+  function shipBits(state) {
+    var d = (state && state.dates) || {};
+    var ship = d.shipNotBefore || d.requestedShip || "";
+    var cancel = d.shipNoLater || d.cancelAfter || "";
+    var out = "";
+    if (ship) out += " · ship " + mdY(ship);
+    if (cancel) out += " · cancel " + mdY(cancel);
+    return out;
+  }
   function buildDemand(state, folder) {
     var live = folder === "out";
     var rows = [];
@@ -758,7 +838,7 @@
         qty: line.qty || 0, cases: math.cases, bags: math.bags,
         notes: "[[PACK:" + (math.pack || "seed4") + "]] [[SPSFEED:" + (line.lineNo || "") + ":" + (line.upc || "") + "]]" + bits + " " +
           (line.description || "") + (line.buyerItem ? " · buyer " + line.buyerItem : "") +
-          (line.retail != null ? " · retail " + money(line.retail) : "")
+          (line.retail != null ? " · retail " + money(line.retail) : "") + shipBits(state)
       }));
       if (math.components) {
         VARIETY_4PACK.forEach(function (flavor) {
@@ -785,6 +865,10 @@
       lines.push("Ship to " + (state.shipTo.name || "") + (state.shipTo.location ? " (" + state.shipTo.location + ")" : ""));
     }
     if (state.dates && state.dates.requestedDelivery) lines.push("Requested delivery " + mdY(state.dates.requestedDelivery));
+    var shipOn = state.dates && (state.dates.shipNotBefore || state.dates.requestedShip);
+    var cancelOn = state.dates && (state.dates.shipNoLater || state.dates.cancelAfter);
+    if (shipOn) lines.push("Ship " + mdY(shipOn) + (cancelOn ? " · cancel " + mdY(cancelOn) : ""));
+    else if (cancelOn) lines.push("Cancel " + mdY(cancelOn));
     var stage = stageNote(state);
     if (stage) lines.push(stage);
     var inv = (state.invoices || []).filter(function (x) { return x && !x.rejected; }).slice(-1)[0];
@@ -904,6 +988,8 @@
     stageId: stageId,
     stageLabel: stageLabel,
     countsForBuild: countsForBuild,
+    isStaleTarget: isStaleTarget,
+    weekStartISO: weekStartISO,
     isSpsOrder: isSpsOrder,
     orderIsComplete: orderIsComplete,
     partnerFromId: partnerFromId,

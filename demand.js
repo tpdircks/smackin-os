@@ -3,7 +3,7 @@
 (function (root) {
   "use strict";
 
-  const FLAVOR_CODES = { "OG Original":"S01","Cinnamon Churro":"S02","Backyard BBQ":"S03","Garlic Parmesan":"S04","Dill Pickle":"S05","Cracked Pepper":"S06","Cheddar Jalapeno":"S07","Ranch":"S08","Maple Brown Sugar":"S09","Lemon Pepper":"S10","Sour Cream & Onion":"S11","Cheeseburger":"L25","PCA Pizza":"L20","Variety Pack":"VP48","Cotton Candy":"L56","Cashews BBQ":"NUTS-BBQ","Cashews Cinnamon Churro":"NUTS-CINNAMONCHURRO","Mini Bucket Mixed":"SMA77037" };
+  const FLAVOR_CODES = { "OG Original":"S01","Cinnamon Churro":"S02","Backyard BBQ":"S03","Garlic Parmesan":"S04","Dill Pickle":"S05","Cracked Pepper":"S06","Cheddar Jalapeno":"S07","Ranch":"S08","Maple Brown Sugar":"S09","Lemon Pepper":"S10","Sour Cream & Onion":"S11","Cheeseburger":"L25","PCA Pizza":"L20","Variety Pack":"VP48","Cotton Candy":"L56","Honey BBQ (A-Rod)":"L04","Cashews BBQ":"NUTS-BBQ","Cashews Cinnamon Churro":"NUTS-CINNAMONCHURRO","Mini Bucket Mixed":"SMA77037" };
   // Target "Vendor Style" code -> flavor
   const STYLE_MAP = { "101":"Cinnamon Churro","102":"Garlic Parmesan","103":"Backyard BBQ","104":"Dill Pickle","105":"Cracked Pepper","106":"OG Original","107":"Cheddar Jalapeno","108":"Ranch","109":"Maple Brown Sugar","110":"Lemon Pepper","111":"Sour Cream & Onion","135":"Cheeseburger" };
   // description keyword -> flavor (fallback + non-Target). Descriptions come from SPS 850 exports and are often
@@ -18,6 +18,8 @@
     [/cashews?\b.*\b(cinnamon|churro)\b|\b(cinnamon|churro)\b.*\bcashews?\b/i, "Cashews Cinnamon Churro"],
     [/mini\s*bucket/i, "Mini Bucket Mixed"],
     [/cotton\s*candy/i, "Cotton Candy"],
+    // v328 (TSO-16): A-Rod Honey BBQ is B4-L04. It must win before the generic BBQ rule.
+    [/\ba-?rod\b|honey\s*bbq/i, "Honey BBQ (A-Rod)"],
     [/cinnamon|churro/i, "Cinnamon Churro"],
     [/garlic|parm|\bgrlc\b|prmsn|\bgrl\b|\bprm\b/i, "Garlic Parmesan"],
     [/backyard|bbq|barbe|\bbyrd\b/i, "Backyard BBQ"],
@@ -156,6 +158,19 @@
           uom, qty, cases: eachesMini ? Math.round(qty / 24) : qty, bags: miniBags,
           unit_price: price, due_date: m.due || "", desc,
           notes: "[[PACK:minibucket]] [[SPSSTAGE:open]] " + desc
+        });
+        continue;
+      }
+      // v328 (TSO-16): "54 1.5 oz Sunflower Seeds Variety Bucket" (VP48, Vistar SMA55729)
+      // is one bucket of 54 x 1.5 oz bags per unit, not a 72-bag 4 oz case.
+      if (/\b54\b[^\n]*1\.5\s*oz[^\n]*bucket|SMA55729/i.test(desc + " " + style)) {
+        const eachesBkt = /each|ea\b/i.test(uom);
+        lines.push({
+          source: "SPS", partner: m.partner || "Unknown", po: order, dc,
+          flavor: "Variety Pack", flavor_code: FLAVOR_CODES["Variety Pack"] || "",
+          uom, qty, cases: eachesBkt ? Math.round(qty / 54) : qty, bags: eachesBkt ? qty : qty * 54,
+          unit_price: price, due_date: m.due || "", desc,
+          notes: "[[PACK:bucket15]] [[SPSSTAGE:open]] " + desc
         });
         continue;
       }
@@ -362,12 +377,45 @@
     }
   }
   function numSum(n) { n = Number(n); return isFinite(n) ? n : 0; }
-  function openCensus(lines) {
+  // v328 (TSO-15): a Target PO whose ship date is before this week (Monday,
+  // America/Denver) is an exception, not open demand. Nothing here changes a
+  // row's status; callers leave it out of counts and Data Health lists it.
+  // Same rule as SPSMap.isStaleTarget in sps-map.js. Keep the two in step.
+  function weekStartISO(today) {
+    var d = new Date(String(today || denverToday()) + "T12:00:00Z");
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
+  }
+  function isStaleTarget(line, today) {
+    if (!line || partnerNorm(line.partner) !== "target") return false;
+    var st = String(line.status || "Open");
+    if (st !== "Open" && st !== "New") return false;
+    var due = dueISO(line.due_date);
+    if (!due) return false;
+    return due < weekStartISO(today || denverToday());
+  }
+  function targetExceptions(lines, opts) {
+    opts = opts || {};
+    var today = opts.today || denverToday();
+    var groups = {};
+    (lines || []).forEach(function (line) {
+      if (!isLiveOpen(line) || !isStaleTarget(line, today)) return;
+      var key = stageKey(line.partner, line.po);
+      var g = groups[key] || (groups[key] = { partner: line.partner || "Target", po: line.po || "", ship: "", lines: 0, bags: 0 });
+      g.lines += 1;
+      g.bags += numSum(line.bags);
+      var due = dueISO(line.due_date);
+      if (due && (!g.ship || due < g.ship)) g.ship = due;
+    });
+    return Object.keys(groups).sort().map(function (k) { return groups[k]; });
+  }
+  function openCensus(lines, today) {
     var keys = {};
     var bags = 0;
     var n = 0;
     (lines || []).forEach(function (line) {
       if (!isLiveOpen(line)) return;
+      if (isStaleTarget(line, typeof today === "string" ? today : "")) return;
       n += 1;
       bags += numSum(line.bags);
       keys[stageKey(line.partner, line.po)] = 1;
@@ -672,8 +720,12 @@
     var flags = [];
     if (pastDueOpen > 0) flags.push("past-due Open demand > 0");
     if (noInvoice.length) flags.push("past due, no SPS invoice");
+    var closing = {};
+    close.forEach(function (c) { closing[stageKey(c.partner, c.po)] = 1; });
+    var targetStale = targetExceptions(lines, { today: today }).filter(function (g) { return !closing[stageKey(g.partner, g.po)]; });
+    if (targetStale.length) flags.push("Target PO before this week");
     return {
-      close: close, noInvoice: noInvoice, flags: flags,
+      close: close, noInvoice: noInvoice, flags: flags, targetStale: targetStale,
       pastDueOpen: pastDueOpen, logs: closeLogs(close, [], today, opts.operator),
       deleted: 0, today: today
     };
@@ -686,6 +738,6 @@
     return "unknown";
   }
 
-  root.DEMAND = { parseCSV, parseSPS, parseShipIQ, aggregate, orderNum, cleanPartner, detectType, FLAVOR_CODES, STYLE_MAP, BAGS_PER_CASE, VARIETY_4PACK_COMPONENTS, isVarietyFourPack, cleanFlavorText, resolveFlavor, flavorFromStyleOrDesc, reconcileOpen, openCensus, closeNote, lineMatchKey, matchesIgnoringBlankDc, poNorm, poMatch, partnerNorm, blankDcDuplicates, evidenceFromRows, evidenceFromStates, planInvoiceClose, pastDueSafety, isSpsDemandLine, denverToday };
+  root.DEMAND = { parseCSV, parseSPS, parseShipIQ, aggregate, orderNum, cleanPartner, detectType, FLAVOR_CODES, STYLE_MAP, BAGS_PER_CASE, VARIETY_4PACK_COMPONENTS, isVarietyFourPack, cleanFlavorText, resolveFlavor, flavorFromStyleOrDesc, reconcileOpen, openCensus, closeNote, lineMatchKey, matchesIgnoringBlankDc, poNorm, poMatch, partnerNorm, blankDcDuplicates, evidenceFromRows, evidenceFromStates, planInvoiceClose, pastDueSafety, isSpsDemandLine, denverToday, isStaleTarget, targetExceptions, weekStartISO };
   if (typeof module !== "undefined" && module.exports) module.exports = root.DEMAND;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -9,7 +9,8 @@
   var BAGS_PER_PALLET = 2500;
   // 4 oz seed and cashew masters (12pk and 6pk) are 72 bags. Mini buckets are 24.
   // Cashew bucket (24) is a different SKU and is not a demand pack.
-  var PACK_BAGS = { seed4: 72, minibucket: 24, cashew: 72 };
+  // v328 (TSO-16): bucket15 is the 54 x 1.5 oz variety bucket (VP48). One unit is 54 bags.
+  var PACK_BAGS = { seed4: 72, minibucket: 24, cashew: 72, bucket15: 54 };
   var FILM_HOLD = 100000;
   var DT_REFUSED = 332800;
   var BAGS_PER_BATCH_4 = 400;
@@ -174,10 +175,22 @@
     var st = String((line && line.status) || "Open");
     return st === "Open" || st === "New";
   }
-  function classifyLine(line) {
+  // v328 (TSO-15): a Target PO whose ship date is before this week (Monday,
+  // America/Denver) is an exception, not demand. Status is not changed. It is
+  // listed in Key notes and Data Health until SPS confirms what happened.
+  function staleTarget(line, today) {
+    if (root.DEMAND && typeof root.DEMAND.isStaleTarget === "function") return root.DEMAND.isStaleTarget(line, today);
+    if (!line || !isTarget(line.partner)) return false;
+    var due = parseDue(line.due_date);
+    return !!due && due < weekMonday(today ? new Date(today + "T12:00:00Z") : new Date());
+  }
+  // keepStale: status views (awaiting pickup / past due grouping) still see the
+  // Target exception rows; demand counts do not.
+  function classifyLine(line, today, keepStale) {
     if (!line || !spsCandidate(line)) return { keep: false, reason: "status" };
     var stage = stageOf(line);
     if (stage && SKIP_STAGE[stage]) return { keep: false, reason: "stage" };
+    if (!keepStale && staleTarget(line, today || "")) return { keep: false, reason: "target-before-week" };
     return { keep: true };
   }
   function poStageKey(partner, po) {
@@ -206,10 +219,26 @@
   }
   function splitLines(lines, now) {
     var kept = [];
+    var excluded = [];
+    var today = denverISO(now || new Date());
     (lines || []).forEach(function (line) {
-      if (classifyLine(line).keep) kept.push(line);
+      var c = classifyLine(line, today);
+      if (c.keep) kept.push(line);
+      else if (c.reason === "target-before-week") excluded.push(line);
     });
-    return { kept: kept, excluded: [], week: weekMonday(now) };
+    return { kept: kept, excluded: excluded, week: weekMonday(now) };
+  }
+  function targetExceptionGroups(lines) {
+    var groups = {};
+    (lines || []).forEach(function (line) {
+      var key = poStageKey(line.partner, line.po);
+      var g = groups[key] || (groups[key] = { partner: line.partner || "Target", po: String(line.po || ""), ship: "", lines: 0, bags: 0 });
+      g.lines += 1;
+      g.bags = round3(g.bags + num(line.bags));
+      var due = parseDue(line.due_date);
+      if (due && (!g.ship || due < g.ship)) g.ship = due;
+    });
+    return Object.keys(groups).sort().map(function (k) { return groups[k]; });
   }
 
   function parseShipItem(bit) {
@@ -427,7 +456,7 @@
 
   function linePack(line) {
     var notes = String(line && line.notes || "");
-    var tag = /\[\[PACK:(seed4|cashew|minibucket)\]\]/.exec(notes);
+    var tag = /\[\[PACK:(seed4|cashew|minibucket|bucket15)\]\]/.exec(notes);
     if (tag) return tag[1];
     var code = String(line && line.flavor_code || "");
     var flavor = String(line && line.flavor || "");
@@ -567,6 +596,7 @@
     ["Cashews BBQ", "Cashews Cinnamon Churro", "Mini Bucket Mixed"].forEach(function (f) {
       if (names.indexOf(f) < 0 && (demand[f] || (f.indexOf("Cashews") === 0 && cashews[f] > 0) || (f === "Mini Bucket Mixed" && minis > 0))) names.push(f);
     });
+    Object.keys(demand).forEach(function (f) { if (demand[f].pack === "bucket15" && names.indexOf(f) < 0) names.push(f); });
     var flavors = names.map(function (f) {
       var d = demand[f] || { sps: 0, ecom: 0, pack: f.indexOf("Cashews") === 0 ? "cashew" : (f === "Mini Bucket Mixed" ? "minibucket" : "seed4"), target: 0 };
       var pack = d.pack || "seed4";
@@ -575,6 +605,7 @@
       var stagedBags = 0;
       if (pack === "cashew") oh = num(cashews[f] || 0);
       else if (pack === "minibucket") oh = num(minis);
+      else if (pack === "bucket15") oh = 0;
       else {
         eachMatch(hand.byFlavor, f, function (row) { oh = round3(oh + num(row.bags)); });
         eachMatch(staged, f, function (bags) { stagedBags = round3(stagedBags + num(bags)); });
@@ -653,10 +684,12 @@
       };
     }
     var packs = [
-      Object.assign({ id: "seed4", title: "4 oz seed" }, roll(flavors.filter(function (r) { return r.pack !== "cashew" && r.pack !== "minibucket"; }), "seed4")),
+      Object.assign({ id: "seed4", title: "4 oz seed" }, roll(flavors.filter(function (r) { return r.pack !== "cashew" && r.pack !== "minibucket" && r.pack !== "bucket15"; }), "seed4")),
       Object.assign({ id: "cashew", title: "Cashews" }, roll(flavors.filter(function (r) { return r.pack === "cashew"; }), "cashew")),
       Object.assign({ id: "minibucket", title: "Mini buckets" }, roll(flavors.filter(function (r) { return r.pack === "minibucket"; }), "minibucket"))
     ];
+    var bucketRows = flavors.filter(function (r) { return r.pack === "bucket15"; });
+    if (bucketRows.length) packs.push(Object.assign({ id: "bucket15", title: "1.5 oz variety buckets" }, roll(bucketRows, "bucket15")));
     var required = packs[0].required;
     var covered = packs[0].covered;
     var demandBags = packs[0].headline.demand;
@@ -713,6 +746,10 @@
       var extra = h.note ? " " + h.note + "." : "";
       notes.push(h.partner + " " + h.po + " is built and awaiting pickup." + when + extra + " Those " + fmt(h.bags) + " bags are left out of to-produce and are not counted against on-hand stock.");
     });
+    targetExceptionGroups(split.excluded).forEach(function (g) {
+      notes.push("Exception: " + g.partner + " PO " + g.po + " ship date " + prettyDay(g.ship) + " is before this week. Its " + fmt(g.bags) + " bags (" + fmt(g.lines) + " lines) are not counted as demand. Confirm in SPS whether it shipped. The lines were not closed.");
+    });
+    if (bucketRows.length) notes.push("1.5 oz variety buckets (VP48) are 54 bags per bucket and are not netted against 4 oz seed.");
     notes.push("Dollar Tree 2.75 oz is display only and is not netted against demand.");
     if (dt.refused) notes.push("The unconfirmed 332,800 Dollar Tree units were not used.");
     flavors.forEach(function (r) {
@@ -762,6 +799,7 @@
       customers: custRows,
       weeks: weeks,
       excluded: split.excluded,
+      targetExceptions: targetExceptionGroups(split.excluded),
       targetLines: targetLines,
       otherLines: otherLines,
       ecom: ecom,
@@ -1086,7 +1124,7 @@
     var marks = indexStagedPos(opts.stagedPos);
     var groups = {};
     (lines || []).forEach(function (line) {
-      if (!classifyLine(line).keep) return;
+      if (!classifyLine(line, today, true).keep) return;
       if (String(line.status || "").toLowerCase() === "test") return;
       if (String(line.batch_id || "") === "SPS-TEST") return;
       if (String(line.batch_label || "").toLowerCase().indexOf("testout") >= 0) return;

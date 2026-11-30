@@ -30,7 +30,9 @@ var lines = [
   { partner: "KeHE", po: "NEW1", due_date: "11/12/2026", flavor: "OG Original", flavor_code: "S01", bags: 72, status: "New" }
 ];
 var split = plan.splitLines(lines, NOW);
-assert(split.kept.some(function (l) { return l.po === "10002133500"; }) && split.kept.some(function (l) { return l.po === "10002144994"; }), "older Target POs stay open");
+// v328 (TSO-15, Troy 2026-11-30): a Target PO with a ship date before this week is an exception, not demand.
+assert(!split.kept.some(function (l) { return l.po === "10002133500" || l.po === "10002144994"; }), "older Target POs are not counted");
+assert(split.excluded.length === 2 && split.excluded.every(function (l) { return l.status === "Open"; }), "older Target POs are flagged and their status is unchanged");
 assert(split.kept.some(function (l) { return l.po === "10002157898"; }), "this week's Target PO stays");
 assert(split.kept.some(function (l) { return l.po === "14903367"; }), "past-due non-Target stays");
 assert(!split.kept.some(function (l) { return l.po === "ASN1" || l.po === "INV1" || l.po === "DONE"; }), "ASN, invoice, and complete stay out");
@@ -77,14 +79,15 @@ var built = plan.build({
   recipe: function () { return { seas_lbs: 8 }; }
 });
 assert(built.wip.note === "No WIP PO-tab orders in OS", "empty PO tab note");
-assert(built.headline.toProduce === Math.max(0, (5040 + 12) - 7200) + Math.max(0, 72 - 50) + Math.max(0, 288 + 80) + 100, "to produce keeps older Target bags");
+assert(built.headline.toProduce === Math.max(0, (5040 + 12) - 7200) + Math.max(0, 72 - 50) + 288, "to produce leaves out Target POs from before this week");
 var dill = built.required.concat(built.covered).filter(function (r) { return r.flavor === "Dill Pickle"; })[0];
 assert(dill && dill.onHand === 7200 && dill.demand === 5052, "Dill keeps the larger count and adds the unshipped 4 oz queue once");
 assert(dill.ecom === 12, "shipped ShipStation rows are not demand");
 assert(built.ecom.oz15 === 6, "1.5 oz queue is counted aside, not as 4 oz");
 assert(dill.film === 0 && dill.filmHeld === 200000, "film over 100,000 is held");
 assert(built.dollarTree.total === 7920, "Dollar Tree units stay on the display");
-assert(built.headline.demand === 5040 + 12 + 288 + 72 + 100 + 80, "headline demand keeps every open Target PO");
+assert(built.headline.demand === 5040 + 12 + 288 + 72, "headline demand leaves out Target POs from before this week");
+assert(built.targetExceptions.length === 2 && built.notes.some(function (n) { return n.indexOf("Exception: Target PO 10002133500") === 0 && n.indexOf("were not closed") > 0; }), "Target exceptions are listed in Key notes");
 assert(!built.required.concat(built.covered).some(function (r) { return r.flavor === "BBQ"; }), "Dollar Tree flavor is not a 4 oz row");
 var pack = plan.emailPack(built);
 assert(pack.plain.indexOf("Attached/below is this week's demand report (week of 11/9).") === 0, "email opens with the week line");
@@ -97,7 +100,7 @@ assert(read("app.js").indexOf("function viewMakePlan") >= 0 && read("app.js").in
 assert(read("app.js").indexOf("async function receive(item, qty, lot, op, meta)") < 0 || read("db.js").indexOf("async function receive(item, qty, lot, op, meta)") >= 0, "receive signature stays in db");
 assert(read("make-plan.js").indexOf(".insert(") < 0 && read("make-plan.js").indexOf(".update(") < 0 && read("make-plan.js").indexOf(".delete(") < 0, "plan does not write");
 assert(read("dept-homes.js").indexOf('primary: "makeplan"') >= 0, "Demand opens Make Plan");
-assert(read("index.html").indexOf("make-plan.js?b=6") >= 0, "script tag");
+assert(read("index.html").indexOf("make-plan.js?b=7") >= 0, "script tag");
 assert(read("service-worker.js").indexOf('"./make-plan.js"') >= 0, "precached");
 
 var refused = plan.build({

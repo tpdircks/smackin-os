@@ -92,7 +92,7 @@ DB.init().then(function () {
   eq(sw.indexOf('const CACHE = "smackin-inv-v319"') >= 0, "cache bump");
   eq(html.indexOf('var EMBEDDED = "smackin-inv-v319"') >= 0, "index embedded");
   eq(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v319"') >= 0, "escape embedded");
-  eq(html.indexOf('src="db.js?b=111"') >= 0, "db cache bust");
+  eq(html.indexOf('src="db.js?b=112"') >= 0, "db cache bust");
   eq(html.indexOf("sw-escape.js?b=36") >= 0, "escape cache bust");
   eq(read("supabase/functions/sps-sync/index.js").indexOf('Deno.env.get("SPS_FOLDER") || "out"') >= 0, "folder default is out");
 

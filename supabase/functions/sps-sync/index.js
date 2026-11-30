@@ -348,7 +348,9 @@ async function nightlyPastDue() {
   });
   var health = {
     at: new Date().toISOString(), day: today,
-    pastDueOpen: safety.pastDueOpen, flags: safety.flags, noInvoice: noInvoice
+    pastDueOpen: safety.pastDueOpen, flags: safety.flags, noInvoice: noInvoice,
+    // v328 (TSO-15): Target POs with a ship date before this week. Exception list only; no status change.
+    targetStale: safety.targetStale || []
   };
   await setKv("demand:health", health);
   await setKv("demand:nightly", { day: today, at: health.at, ok: true, closed: closed, flags: safety.flags });
@@ -365,6 +367,18 @@ async function replaceDemand(state, folder) {
     copy.id = await uuidNamed("demand|" + (state.partnerId || "") + "|" + state.po + "|" + key);
     rows.push(copy);
   }
+  // v328 (TSO-15): a re-import never reopens or replaces a line that is already
+  // Complete (or any other closed status). Those ids are left out of the upsert,
+  // so merge-duplicates cannot set them back to Open. Same ids, so no duplicates.
+  var prior = await rest("demand_lines?select=id,status&" + pgEq("imported_by", "SPS Feed") + "&" + pgEq("po", state.po) + "&" + pgEq("partner", state.partner || "") + "&limit=500");
+  var closedIds = {};
+  (prior || []).forEach(function (r) {
+    var st = String((r && r.status) || "Open");
+    if (st !== "Open" && st !== "New") closedIds[r.id] = 1;
+  });
+  var keptClosed = rows.filter(function (r) { return closedIds[r.id]; }).length;
+  rows = rows.filter(function (r) { return !closedIds[r.id]; });
+  if (keptClosed) await addLog({ a: "Demand re-import guard", d: (state.partner || "") + " " + state.po + " " + keptClosed + " Complete lines kept as is", u: "sps-sync" });
   if (rows.length) {
     await rest("demand_lines?on_conflict=id", {
       method: "POST",
@@ -375,6 +389,7 @@ async function replaceDemand(state, folder) {
   var existing = await rest("demand_lines?select=id,notes,status&" + pgEq("imported_by", "SPS Feed") + "&" + pgEq("po", state.po) + "&" + pgEq("partner", state.partner || "") + "&limit=500");
   var keep = {};
   rows.forEach(function (r) { keep[r.id] = 1; });
+  Object.keys(closedIds).forEach(function (id) { keep[id] = 1; });
   var drop = (existing || []).filter(function (r) {
     return r && !keep[r.id] && (r.status === "Open" || r.status === "New");
   });
