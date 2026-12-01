@@ -35,3 +35,7 @@ Before this table, attribution was partial:
 - There is no database trigger and no `audit_log` today. Deletes and edits on orders, POs, stock, and the dock do not keep a before image.
 
 The History screen is the History tab. Item, dock, pallet, seasoning, and seed rows also have a History button. It filters by table, person, date, and item or SKU.
+
+## Waste log is permanent (v332)
+
+`waste_log` rows are never deleted. DB triggers block DELETE and TRUNCATE for every role, and no delete policy or grant exists. A mistake is fixed with Edit (each change is a row in `audit_log` with old and new values, who and when) or Voided with a reason (`voided_at`, `voided_by`, `void_reason`; a voided row is frozen). The ERP should read `waste_log` with `voided_at is null` for active waste. Migration: `supabase/migrations/20261201210000_waste_log_permanent.sql`.

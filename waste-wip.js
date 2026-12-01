@@ -1,7 +1,7 @@
 /* ============================================================================
    Smackin' OS - Waste log and WIP snapshot (waste-wip.js)
-   Brian, 2026-12-01. The QA paper stays the source of truth. These screens
-   are a same-day entry of it so the ERP (os-viewer API) can read waste and WIP.
+   Brian, 2026-12-01. Waste is entered here directly (no paper form) so the ERP
+   (os-viewer API) can read it.
    - Waste log (window.WASTELOG): shift lead, end of each shift. One row per
      shift per line (and flavor/size, waste type, reason). "No waste this
      shift" saves a zero row (waste_type none, reason none, quantity 0) so a
@@ -11,11 +11,14 @@
    Tables public.waste_log and public.wip_snapshot (open plant RLS, same as
    pmac_log; erp_reader can select). Schema:
    supabase/migrations/20261201170000_waste_log_wip_snapshot.sql
-   v331: each waste save adds its own row (a second spill on the same shift
-   adds, it does not replace). Edit fixes a row; the author can delete it.
-   One unit per waste type (seed, seasoning, film in lb; finished bags in
-   bags). Saving real waste clears that shift/line's No waste row; No waste
-   is refused when waste is already logged (DB trigger waste_log_none_guard).
+   v331: each waste save adds its own row. One unit per waste type.
+   Saving real waste voids that shift/line's No waste row; No waste is refused
+   when waste is already logged (DB trigger waste_log_none_guard).
+   v332: rows are PERMANENT. No delete from the app or the API (DB triggers
+   block DELETE and TRUNCATE for every role). A mistake is Edited (every
+   change is kept in audit_log) or Voided with a reason (voided_at, voided_by,
+   void_reason; voided rows are frozen and stay in the table). Film is counted
+   in bags. Export CSV downloads every row including voided ones.
    WIP snapshot is held: no menu or Home button opens it (table kept, unused).
    Cloud only. One observer. No timers.
    ========================================================================== */
@@ -29,7 +32,7 @@
   var STAGES = ["seasoned_bulk", "bagged_not_cased", "cased_not_palletized"];
   var WIP_UNITS = ["lb", "kg", "bags", "cases", "totes", "each"];
   var STAGE_UNIT = { seasoned_bulk: "lb", bagged_not_cased: "bags", cased_not_palletized: "cases" };
-  var TYPE_UNIT = { seed: "lb", seasoning: "lb", film: "lb", finished_bags: "bags" };
+  var TYPE_UNIT = { seed: "lb", seasoning: "lb", film: "bags", finished_bags: "bags" };
   var CAP = 1000000;
   var LS_NAME = "waste-wip-name";
 
@@ -43,7 +46,7 @@
   }
   var TXT = {
     en: {
-      wTitle: "Waste log", wHint: "Shift lead, end of each shift. One row per line for each flavor/size, waste type and reason. If the line had no waste, tick No waste this shift. The QA paper stays the source of truth.",
+      wTitle: "Waste log", wHint: "Shift lead or assistant lead: enter waste here at the end of each shift. One row for each line, flavor/size, waste type and reason. If there was no waste, tick No waste this shift. Entries are permanent: fix a mistake with Edit, or Void it with a reason. Film is counted in bags.",
       sTitle: "WIP snapshot", sHint: "Production supervisor, end of each production day. One row per flavor, size, stage and location. The QA paper stays the source of truth.",
       date: "Date", shift: "Shift", line: "Line", flavor: "Flavor", size: "Size", type: "Waste type", qty: "Quantity", unit: "Unit", reason: "Reason",
       reasonNote: "Reason note (needed for Other)", notes: "Notes (optional)", notesH: "Notes", by: "Entered by", stage: "Stage", location: "Location",
@@ -54,7 +57,7 @@
       needDate: "Pick the date.", zeroHint: "For waste above 0 pick a type and reason. Use No waste this shift for a 0 row.",
       empty: "Nothing logged yet.", recent: "Last 30 days", anyFlavor: "Not flavor specific", anySize: "Not size specific", pick: "Pick...",
       none: "No waste", total: "rows",
-      sameKey: "Each save adds its own row. Use Edit to fix a row, or Delete on your own row.", del: "Delete", confirmDel: "Delete this waste row?", deleted: "Deleted", notMine: "Only the person who entered this row can delete it.", wasteExists: "This shift and line already has waste logged. Delete those rows first if there really was none.", noneExists: "No waste is already saved for this shift and line.", unitFixed: "Unit is set by the waste type.",
+      sameKey: "Each save adds its own row. Use Edit to fix a row, or Void on your own row (a reason is required). Rows are never deleted.", del: "Void", voidPrompt: "Why are you voiding this row? (required)", voidedMsg: "Voided", notMine: "Only the person who entered this row can void it.", voidNeed: "A reason is required to void a row.", exportCsv: "Export CSV (all rows)", voidLabel: "VOID", voidReasonLbl: "Reason", wasteExists: "This shift and line already has waste logged. Void those rows first if there really was none.", noneExists: "No waste is already saved for this shift and line.", unitFixed: "Unit is set by the waste type.", voidedFrozen: "This row is voided and cannot be changed.", permanent: "Waste rows are permanent. Void the row with a reason instead.",
       sameKeyWip: "Same date, flavor, size, stage and location updates that row.",
       t_seed: "Seed", t_seasoning: "Seasoning", t_film: "Film", t_finished_bags: "Finished bags", t_none: "None",
       r_startup_changeover: "Startup / changeover", r_seal_film_defect: "Seal / film defect", r_spill: "Spill", r_qa_reject: "QA reject",
@@ -63,7 +66,7 @@
       z_other: "Other size"
     },
     es: {
-      wTitle: "Registro de desperdicio", wHint: "Lider de turno, al final de cada turno. Una fila por linea para cada sabor/tamano, tipo y razon. Si la linea no tuvo desperdicio, marque Sin desperdicio. El papel de QA sigue siendo la fuente oficial.",
+      wTitle: "Registro de desperdicio", wHint: "Lider o asistente de turno: registre el desperdicio aqui al final de cada turno. Una fila por linea, sabor/tamano, tipo y razon. Si no hubo desperdicio, marque Sin desperdicio. Los registros son permanentes: corrija con Editar o Anule con una razon. La pelicula se cuenta en bolsas.",
       sTitle: "Foto de WIP", sHint: "Supervisor de produccion, al final de cada dia de produccion. Una fila por sabor, tamano, etapa y ubicacion. El papel de QA sigue siendo la fuente oficial.",
       date: "Fecha", shift: "Turno", line: "Linea", flavor: "Sabor", size: "Tamano", type: "Tipo de desperdicio", qty: "Cantidad", unit: "Unidad", reason: "Razon",
       reasonNote: "Nota de razon (necesaria para Otra)", notes: "Notas (opcional)", notesH: "Notas", by: "Registrado por", stage: "Etapa", location: "Ubicacion",
@@ -74,7 +77,7 @@
       needDate: "Elija la fecha.", zeroHint: "Para desperdicio mayor a 0 elija tipo y razon. Use Sin desperdicio para una fila en 0.",
       empty: "Nada registrado.", recent: "Ultimos 30 dias", anyFlavor: "Sin sabor especifico", anySize: "Sin tamano especifico", pick: "Elegir...",
       none: "Sin desperdicio", total: "filas",
-      sameKey: "Cada guardado agrega su propia fila. Use Editar para corregir, o Borrar en su propia fila.", del: "Borrar", confirmDel: "Borrar esta fila de desperdicio?", deleted: "Borrado", notMine: "Solo quien registro esta fila puede borrarla.", wasteExists: "Este turno y linea ya tiene desperdicio registrado. Borre esas filas primero si de verdad no hubo.", noneExists: "Sin desperdicio ya esta guardado para este turno y linea.", unitFixed: "La unidad depende del tipo de desperdicio.",
+      sameKey: "Cada guardado agrega su propia fila. Use Editar para corregir, o Anular en su propia fila (se requiere una razon). Las filas nunca se borran.", del: "Anular", voidPrompt: "Por que anula esta fila? (obligatorio)", voidedMsg: "Anulada", notMine: "Solo quien registro esta fila puede anularla.", voidNeed: "Se requiere una razon para anular.", exportCsv: "Exportar CSV (todas las filas)", voidLabel: "ANULADA", voidReasonLbl: "Razon", wasteExists: "Este turno y linea ya tiene desperdicio registrado. Anule esas filas primero si de verdad no hubo.", noneExists: "Sin desperdicio ya esta guardado para este turno y linea.", unitFixed: "La unidad depende del tipo de desperdicio.", voidedFrozen: "Esta fila esta anulada y no se puede cambiar.", permanent: "Las filas son permanentes. Anule la fila con una razon.",
       sameKeyWip: "La misma fecha, sabor, tamano, etapa y ubicacion actualiza esa fila.",
       t_seed: "Semilla", t_seasoning: "Sazon", t_film: "Pelicula", t_finished_bags: "Bolsas terminadas", t_none: "Ninguno",
       r_startup_changeover: "Arranque / cambio", r_seal_film_defect: "Defecto de sello / pelicula", r_spill: "Derrame", r_qa_reject: "Rechazo QA",
@@ -83,7 +86,7 @@
       z_other: "Otro tamano"
     },
     pt: {
-      wTitle: "Registro de desperdicio", wHint: "Lider de turno, no fim de cada turno. Uma linha por maquina para cada sabor/tamanho, tipo e motivo. Se nao houve desperdicio, marque Sem desperdicio. O papel de QA continua sendo a fonte oficial.",
+      wTitle: "Registro de desperdicio", wHint: "Lider ou assistente de turno: lance o desperdicio aqui no fim de cada turno. Uma linha por maquina, sabor/tamanho, tipo e motivo. Se nao houve desperdicio, marque Sem desperdicio. Os registros sao permanentes: corrija com Editar ou Anule com um motivo. O filme conta em sacos.",
       sTitle: "Foto do WIP", sHint: "Supervisor de producao, no fim de cada dia de producao. Uma linha por sabor, tamanho, etapa e local. O papel de QA continua sendo a fonte oficial.",
       date: "Data", shift: "Turno", line: "Linha", flavor: "Sabor", size: "Tamanho", type: "Tipo de desperdicio", qty: "Quantidade", unit: "Unidade", reason: "Motivo",
       reasonNote: "Nota do motivo (obrigatoria para Outro)", notes: "Notas (opcional)", notesH: "Notas", by: "Lancado por", stage: "Etapa", location: "Local",
@@ -94,7 +97,7 @@
       needDate: "Escolha a data.", zeroHint: "Para desperdicio acima de 0 escolha tipo e motivo. Use Sem desperdicio para uma linha 0.",
       empty: "Nada lancado.", recent: "Ultimos 30 dias", anyFlavor: "Sem sabor especifico", anySize: "Sem tamanho especifico", pick: "Escolher...",
       none: "Sem desperdicio", total: "linhas",
-      sameKey: "Cada salvamento adiciona sua propria linha. Use Editar para corrigir, ou Apagar na sua propria linha.", del: "Apagar", confirmDel: "Apagar esta linha de desperdicio?", deleted: "Apagado", notMine: "So quem lancou esta linha pode apaga-la.", wasteExists: "Este turno e linha ja tem desperdicio lancado. Apague essas linhas primeiro se realmente nao houve.", noneExists: "Sem desperdicio ja esta salvo para este turno e linha.", unitFixed: "A unidade depende do tipo de desperdicio.",
+      sameKey: "Cada salvamento adiciona sua propria linha. Use Editar para corrigir, ou Anular na sua propria linha (motivo obrigatorio). As linhas nunca sao apagadas.", del: "Anular", voidPrompt: "Por que anula esta linha? (obrigatorio)", voidedMsg: "Anulada", notMine: "So quem lancou esta linha pode anula-la.", voidNeed: "Um motivo e obrigatorio para anular.", exportCsv: "Exportar CSV (todas as linhas)", voidLabel: "ANULADA", voidReasonLbl: "Motivo", wasteExists: "Este turno e linha ja tem desperdicio lancado. Anule essas linhas primeiro se realmente nao houve.", noneExists: "Sem desperdicio ja esta salvo para este turno e linha.", unitFixed: "A unidade depende do tipo de desperdicio.", voidedFrozen: "Esta linha esta anulada e nao pode ser alterada.", permanent: "As linhas sao permanentes. Anule a linha com um motivo.",
       sameKeyWip: "A mesma data, sabor, tamanho, etapa e local atualiza essa linha.",
       t_seed: "Semente", t_seasoning: "Tempero", t_film: "Filme", t_finished_bags: "Sacos prontos", t_none: "Nenhum",
       r_startup_changeover: "Partida / troca", r_seal_film_defect: "Defeito de selo / filme", r_spill: "Derramamento", r_qa_reject: "Rejeicao QA",
@@ -430,6 +433,7 @@
       },
       edit: function (id) {
         capture();
+        for (var k = 0; k < S.rows.length; k++) if (String(S.rows[k].id) === String(id) && S.rows[k].voided_at) { S.error = tx("voidedFrozen"); S.skip = true; paint(); return; }
         S.editId = id;
         S.error = "";
         var row = current();
@@ -439,32 +443,62 @@
       },
       cancel: function () { S.editId = null; S.draft = {}; S.error = ""; S.skip = true; paint(); },
       changed: function () { capture(); paint(); },
-      remove: function (id) {
-        if (!cfg.allowDelete || S.saving) return;
+      voidRow: function (id) {
+        if (!cfg.allowVoid || S.saving) return;
         var row = null;
         for (var i = 0; i < S.rows.length; i++) if (String(S.rows[i].id) === String(id)) row = S.rows[i];
-        if (!row) return;
+        if (!row || row.voided_at) return;
         capture();
         if (!isMine(row)) { S.error = tx("notMine"); S.skip = true; paint(); return; }
-        if (root.confirm && !root.confirm(tx("confirmDel"))) return;
+        var why = root.prompt ? trim(root.prompt(tx("voidPrompt"), "")) : "";
+        if (!why) { S.error = tx("voidNeed"); S.skip = true; paint(); return; }
+        var who = trim((S.draft && S.draft.entered_by) || lastName() || row.entered_by);
         var c = client();
         if (!c || !cloudReady()) { S.error = tx("cloud"); S.skip = true; paint(); return; }
         S.saving = true;
-        c.from(cfg.table).delete().eq("id", row.id).select("id").then(function (r) {
+        c.from(cfg.table).update({ voided_at: new Date().toISOString(), voided_by: who, void_reason: why }).eq("id", row.id).is("voided_at", null).select("id").then(function (r) {
           S.saving = false;
-          if (r && r.error) { S.error = r.error.message || tx("fail"); S.skip = true; paint(); return; }
-          if (String(S.editId) === String(row.id)) { S.editId = null; }
+          if (r && r.error) { S.error = cfg.errMsg ? cfg.errMsg(r.error) : (r.error.message || tx("fail")); S.skip = true; paint(); return; }
+          if (!r || !r.data || !r.data.length) { S.error = tx("fail"); S.skip = true; paint(); return; }
+          if (String(S.editId) === String(row.id)) { S.editId = null; S.draft = {}; }
           S.error = "";
           S.skip = true;
-          toast(tx("deleted"));
+          toast(tx("voidedMsg"));
           load().then(function () { if (S.open) paint(); }).catch(showError);
         }).catch(function (e) { S.saving = false; S.error = (e && e.message) || tx("fail"); S.skip = true; paint(); });
+      },
+      exportCsv: function () {
+        var c = client();
+        if (!c || !cloudReady()) { S.error = tx("cloud"); S.skip = true; paint(); return; }
+        var all = [];
+        function page(from) {
+          return c.from(cfg.table).select("*").order(cfg.dateCol, { ascending: true }).order("created_at", { ascending: true }).range(from, from + 999).then(function (r) {
+            if (r && r.error) throw new Error(r.error.message || tx("fail"));
+            var d = (r && r.data) || [];
+            all = all.concat(d);
+            return d.length === 1000 ? page(from + 1000) : all;
+          });
+        }
+        page(0).then(function (rows) {
+          var csv = toCsv(rows);
+          var blob = new root.Blob([csv], { type: "text/csv" });
+          var url = root.URL.createObjectURL(blob), a = root.document.createElement("a");
+          a.href = url; a.download = cfg.table + "-" + todayISO() + ".csv";
+          root.document.body.appendChild(a); a.click();
+          setTimeout(function () { root.URL.revokeObjectURL(url); a.remove(); }, 1500);
+        }).catch(function (e) { S.error = (e && e.message) || tx("fail"); S.skip = true; paint(); });
       },
       state: function () { return S; }
     };
     return api;
   }
 
+  function toCsv(rows) {
+    if (!rows.length) return "";
+    var cols = Object.keys(rows[0]);
+    function q(v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    return [cols.join(",")].concat(rows.map(function (r) { return cols.map(function (k) { return q(r[k]); }).join(","); })).join("\n") + "\n";
+  }
   function myEmail() { return String(readEmail() || email || "").trim().toLowerCase(); }
   function isMine(r) {
     var me = myEmail();
@@ -473,6 +507,8 @@
   function wasteErr(e) {
     var m = String((e && e.message) || "");
     if (/WASTE_EXISTS/.test(m)) return tx("wasteExists");
+    if (/WASTE_VOIDED/.test(m)) return tx("voidedFrozen");
+    if (/WASTE_PERMANENT/.test(m)) return tx("permanent");
     if (e && e.code === "23505" && /waste_log_one_none/.test(m)) return tx("noneExists");
     return m || tx("fail");
   }
@@ -483,7 +519,7 @@
 
   var WASTE = makeScreen({
     id: "wastelog", prefix: "wl", table: "waste_log", dateCol: "log_date", title: "wTitle",
-    insertOnly: true, allowDelete: true, errMsg: wasteErr,
+    insertOnly: true, allowVoid: true, errMsg: wasteErr,
     dupMsg: function () { return tx("noneExists"); },
     build: function (d, em) { var x = Object.assign({}, d); x.flavor_name = flavorName(x.flavor_code); return wasteRow(x, em); },
     fields: [
@@ -525,20 +561,26 @@
         "</div>";
       var body = S.rows.map(function (r) {
         var zr = r.waste_type === "none";
-        return '<tr class="wl-row">' +
+        var vd = !!r.voided_at;
+        var st = vd ? ' style="opacity:.55;text-decoration:line-through"' : "";
+        var act = vd
+          ? '<div class="muted sm" style="text-decoration:none">' + esc(tx("voidLabel")) + " " + esc(r.voided_by || "") + " - " + esc(tx("voidReasonLbl")) + ": " + esc(r.void_reason || "") + "</div>"
+          : '<button class="ghost sm" type="button" onclick="WASTELOG.edit(\'' + esc(r.id) + '\')">' + esc(tx("edit")) + "</button>" +
+            (isMine(r) ? ' <button class="ghost sm wl-void" type="button" onclick="WASTELOG.voidRow(\'' + esc(r.id) + '\')">' + esc(tx("del")) + "</button>" : "");
+        return '<tr class="wl-row' + (vd ? " wl-voided" : "") + '"' + st + ">" +
           "<td>" + esc(String(r.log_date || "").slice(0, 10)) + "</td><td>" + esc(r.shift) + "</td><td>" + esc(r.line) + "</td>" +
           "<td>" + esc(r.flavor_code ? (r.flavor_code + (r.flavor_name ? " " + r.flavor_name : "")) : "-") + "</td><td>" + esc(r.bag_size || "-") + "</td>" +
           "<td>" + esc(zr ? tx("none") : tx("t_" + r.waste_type)) + "</td><td>" + esc(r.quantity) + " " + esc(r.unit) + "</td>" +
           "<td>" + esc(zr ? "-" : tx("r_" + r.reason)) + (r.reason_note ? '<div class="muted sm">' + esc(r.reason_note) + "</div>" : "") + "</td>" +
           "<td>" + esc(r.notes || "") + "</td><td>" + esc(r.entered_by || "") + "</td>" +
-          '<td><button class="ghost sm" type="button" onclick="WASTELOG.edit(\'' + esc(r.id) + '\')">' + esc(tx("edit")) + "</button>" +
-          (isMine(r) ? ' <button class="ghost sm wl-del" type="button" onclick="WASTELOG.remove(\'' + esc(r.id) + '\')">' + esc(tx("del")) + "</button>" : "") + "</td></tr>";
+          "<td>" + act + "</td></tr>";
       }).join("");
+      var activeN = S.rows.filter(function (r) { return !r.voided_at; }).length;
       var table = S.rows.length
         ? '<div style="overflow:auto"><table><thead><tr><th>' + [tx("date"), tx("shift"), tx("line"), tx("flavor"), tx("size"), tx("type"), tx("qty"), tx("reason"), tx("notesH"), tx("by"), ""].map(esc).join("</th><th>") + '</th></tr></thead><tbody id="wl-rows">' + body + "</tbody></table></div>"
         : '<p class="muted" id="wl-empty">' + esc(tx("empty")) + "</p>";
       return '<div id="wl-root"><div class="card"><h2>' + esc(tx("wTitle")) + '</h2><p class="hint">' + esc(tx("wHint")) + "</p>" + form + "</div>" +
-        '<div class="card"><h3>' + esc(tx("recent")) + ' <span class="muted sm">(' + S.rows.length + " " + esc(tx("total")) + ')</span> <button class="ghost sm" type="button" onclick="WASTELOG.refresh()">' + esc(tx("refresh")) + "</button></h3>" + table + "</div></div>";
+        '<div class="card"><h3>' + esc(tx("recent")) + ' <span class="muted sm">(' + activeN + " " + esc(tx("total")) + ')</span> <button class="ghost sm" type="button" onclick="WASTELOG.refresh()">' + esc(tx("refresh")) + '</button> <button class="ghost sm" type="button" id="wl-export" onclick="WASTELOG.exportCsv()">' + esc(tx("exportCsv")) + "</button></h3>" + table + "</div></div>";
     }
   });
 
