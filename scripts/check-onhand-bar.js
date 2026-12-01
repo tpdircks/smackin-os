@@ -22,10 +22,10 @@ eq(/overflow:\s*auto/.test(cardBlock), "board card is overflow:auto");
 
 var html = read("index.html");
 eq(html.indexOf("inventory-visual.css?b=4") >= 0, "index.html has inventory-visual.css?b=4");
-eq(html.indexOf('var EMBEDDED = "smackin-inv-v329"') > 0, "index.html EMBEDDED is v329");
-eq(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v329"') >= 0, "sw-escape.js EMBEDDED is v329");
-eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v329"') >= 0, "CACHE is smackin-inv-v329");
-eq(read("build-id.txt").trim() === "smackin-inv-v329", "build-id is smackin-inv-v329");
+eq(html.indexOf('var EMBEDDED = "smackin-inv-v330"') > 0, "index.html EMBEDDED is v330");
+eq(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v330"') >= 0, "sw-escape.js EMBEDDED is v330");
+eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v330"') >= 0, "CACHE is smackin-inv-v330");
+eq(read("build-id.txt").trim() === "smackin-inv-v330", "build-id is smackin-inv-v330");
 
 if (failed) { console.log(failed + " on-hand bar check(s) failed"); process.exit(1); }
 console.log("on-hand bar ok");

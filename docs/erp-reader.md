@@ -73,3 +73,7 @@ curl -s -H "Authorization: Bearer <OS_VIEWER_TOKEN>" \
 The list includes the public tables. `POST` to the same URL returns 405.
 
 Deploy the function only after the migration and both secrets exist. Until then the current gateway keeps serving the old 19-table allowlist.
+
+## Deployed gateway today (2026-12-01)
+
+The live `os-viewer` is still the older allowlist gateway (version 5), not the `erp_reader` version in this repo. On 2026-12-01 its table list gained `waste_log` and `wip_snapshot` and nothing else changed. When the `erp_reader` version above is deployed, both tables are already in `gate.js` `TABLES`.

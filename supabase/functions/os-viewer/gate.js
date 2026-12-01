@@ -58,7 +58,9 @@ export var TABLES = [
   "trace_events",
   "trace_labels",
   "transactions",
-  "wip_production_daily"
+  "waste_log",
+  "wip_production_daily",
+  "wip_snapshot"
 ];
 
 var DEFAULT_LIMIT = 200;

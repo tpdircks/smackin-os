@@ -473,6 +473,9 @@
   TOOLS.stDemand = { dept: "demand", icon: "clipboard-list", title: { en: "Plan", es: "Plan", pt: "Plano" }, blurb: { en: "Make plan, order board, schedule, forecast.", es: "Plan, tablero, programa, pronostico.", pt: "Plano, painel, programa, previsao." } };
   TOOLS.stMix = { dept: "mixing", icon: "flask-conical", title: { en: "Mixing", es: "Mezcla", pt: "Mistura" }, blurb: { en: "Mixing station page.", es: "Pagina de la estacion de mezcla.", pt: "Pagina da estacao de mistura." } };
   TOOLS.stPmac = { dept: "pmac", icon: "factory", title: { en: "P-Mac", es: "P-Mac", pt: "P-Mac" }, blurb: { en: "P-Mac bagging station page.", es: "Pagina de la estacion P-Mac.", pt: "Pagina da estacao P-Mac." } };
+  // End-of-shift entry of the QA paper (waste-wip.js). Brian, 2026-12-01.
+  TOOLS.wastelog = { fn: "wastelog", icon: "trash-2", title: { en: "Waste log", es: "Registro de desperdicio", pt: "Registro de desperdicio" }, blurb: { en: "Shift lead, end of shift: waste by line, type and reason. A 0 row when there was none.", es: "Lider de turno, fin de turno: desperdicio por linea, tipo y razon. Fila en 0 si no hubo.", pt: "Lider de turno, fim do turno: desperdicio por linha, tipo e motivo. Linha 0 se nao houve." } };
+  TOOLS.wipsnap = { fn: "wipsnap", icon: "layers", title: { en: "WIP snapshot", es: "Foto de WIP", pt: "Foto do WIP" }, blurb: { en: "Production supervisor, end of day: WIP by flavor, size, stage and location.", es: "Supervisor, fin del dia: WIP por sabor, tamano, etapa y ubicacion.", pt: "Supervisor, fim do dia: WIP por sabor, tamanho, etapa e local." } };
   TOOLS.stFul = { dept: "ful", icon: "package", title: { en: "Fulfillment", es: "Fulfillment", pt: "Fulfillment" }, blurb: { en: "Build retail pallets and e-com orders.", es: "Armar paletas retail y ordenes e-com.", pt: "Montar paletes varejo e pedidos e-com." } };
   (function plainNames() {
     function t(id, en, es, pt) { if (TOOLS[id]) TOOLS[id].title = { en: en, es: es, pt: pt || es }; }
@@ -602,6 +605,7 @@
   function NL(en, es, pt) { return { en: en, es: es, pt: pt || es }; }
   var NAV_GROUPS = {
     plan: NL("Plan", "Plan", "Plano"), run: NL("Run", "Corrida", "Producao"), records: NL("Records", "Registros", "Registros"),
+    shiftend: NL("End of shift", "Fin de turno", "Fim do turno"),
     buy: NL("1 Buy", "1 Compra", "1 Compra"), dock: NL("2 Dock", "2 Muelle", "2 Cais"), check: NL("3 Check", "3 Revisar", "3 Conferir"), store: NL("4 Store", "4 Guardar", "4 Guardar"),
     today: NL("Today", "Hoy", "Hoje"), supplies: NL("Supplies", "Insumos", "Insumos"), recipes: NL("Recipes", "Recetas", "Receitas"),
     stock: NL("Stock", "Existencias", "Estoque"), where: NL("Where", "Donde", "Onde"), catalog: NL("Catalog", "Catalogo", "Catalogo"),
@@ -617,7 +621,7 @@
   tab("purch", NL("Purchasing", "Compras", "Compras"), "shopping-cart", "purchasing", "", "purchasing expreceipts reorder15");
   tab("inb", NL("Inbound", "Entrada", "Entrada"), "arrow-down-to-line", "inhub", "", "inhub | dock: receive recvlog services | check: coalib quarantine | store: move");
   tab("mixing", NL("Mixing", "Mezcla", "Mistura"), "cooking-pot", "mixing", "prodorders trMix batchrec", "today: mixing prodready | supplies: seasoning reordertracker | recipes: recipes");
-  tab("pmac", NL("P-Mac", "P-Mac", "P-Mac"), "package", "pmac", "prodorders pmacout trPmac", "today: pmac fglots | more: produce");
+  tab("pmac", NL("P-Mac", "P-Mac", "P-Mac"), "package", "pmac", "prodorders pmacout trPmac", "today: pmac fglots | shiftend: wastelog wipsnap | more: produce");
   tab("inv", NL("Inventory", "Inventario", "Estoque"), "boxes", "dash", "receive adjust count move alerts", "stock: dash finbags flavinv dtfg seed returns | where: locations facility trMove | catalog: skus printlabels analytics");
   tab("ret", NL("Retail", "Retail", "Varejo"), "store", "ordersRetail", "retailprod trShip", "orders: ordersRetail sps | build: prodlog stockbuild");
   tab("ecom", NL("E-commerce", "E-commerce", "E-commerce"), "shopping-cart", "ordersEcom", "ecomprod trUse", "orders: ordersEcom | pack: fulfilldaily skulookup | lots: trElog | plan: ecomdemand | issues: fulfillerr");
@@ -636,6 +640,7 @@
     prodhub: NL("Production steps", "Pasos de produccion", "Etapas de producao"), hist: NL("History", "Historial", "Historico"), upload: NL("Upload file", "Subir archivo", "Enviar arquivo"),
     launch: NL("New launches", "Lanzamientos", "Lancamentos"), demand: NL("By department", "Por departamento", "Por departamento"), floor: NL("Now running", "En marcha", "Em andamento"),
     demandimport: NL("Import orders", "Importar ordenes", "Importar pedidos"),
+    wastelog: NL("Waste log", "Desperdicio", "Desperdicio"), wipsnap: NL("WIP", "WIP", "WIP"),
     inhub: NL("Steps", "Pasos", "Etapas"), purchasing: NL("Supplier POs", "OC proveedor", "OCs fornecedor"), expreceipts: NL("Due in", "Por llegar", "A chegar"),
     reorder15: NL("1.5oz reorder", "Reorden 1.5oz", "Reposicao 1.5oz"), receive: NL("Receive", "Recibir", "Receber"), recvlog: NL("Dock checklist", "Lista del muelle", "Lista do cais"),
     services: NL("Services", "Servicios", "Servicos"), coalib: NL("COAs", "COAs", "COAs"), quarantine: NL("On hold", "Retenido", "Retido"), move: NL("Put away", "Guardar", "Guardar"),
@@ -928,6 +933,8 @@
     if (fn === "coa" && window.COA_DOCS && typeof COA_DOCS.open === "function") { COA_DOCS.open(); return; }
     if (fn === "fglots" && window.FGLOTS && typeof FGLOTS.open === "function") { FGLOTS.open(); return; }
     if (fn === "dtfg" && window.DTFINISHED && typeof DTFINISHED.open === "function") { DTFINISHED.open(); return; }
+    if (fn === "wastelog" && window.WASTELOG && typeof WASTELOG.open === "function") { WASTELOG.open(); return; }
+    if (fn === "wipsnap" && window.WIPSNAP && typeof WIPSNAP.open === "function") { WIPSNAP.open(); return; }
     if (fn === "inhub" && window.INOUT_HUBS && typeof INOUT_HUBS.open === "function") { INOUT_HUBS.open("in"); return; }
     if (fn === "outhub" && window.INOUT_HUBS && typeof INOUT_HUBS.open === "function") { INOUT_HUBS.open("out"); return; }
     if (fn === "trailer" && window.OUTBOUND_RELEASE && typeof OUTBOUND_RELEASE.open === "function") { OUTBOUND_RELEASE.open(); return; }
@@ -2448,6 +2455,8 @@
       else if (entry.kind === "mod" && entry.id === "qacheck" && window.QACHECK) { QACHECK.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "fglots" && window.FGLOTS) { FGLOTS.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "dtfg" && window.DTFINISHED) { DTFINISHED.open(); landed = true; }
+      else if (entry.kind === "mod" && entry.id === "wastelog" && window.WASTELOG) { WASTELOG.open(); landed = true; }
+      else if (entry.kind === "mod" && entry.id === "wipsnap" && window.WIPSNAP) { WIPSNAP.open(); landed = true; }
     } finally {
       backRestoring = false;
     }
@@ -2592,6 +2601,8 @@
     wrapFn(window.QACHECK, "open", { kind: "mod", id: "qacheck" });
     wrapFn(window.FGLOTS, "open", { kind: "mod", id: "fglots" });
     wrapFn(window.DTFINISHED, "open", { kind: "mod", id: "dtfg" });
+    wrapFn(window.WASTELOG, "open", { kind: "mod", id: "wastelog" });
+    wrapFn(window.WIPSNAP, "open", { kind: "mod", id: "wipsnap" });
   }
   function leaveBoardMode() {
     if (!document.body.classList.contains("boardmode")) return;
