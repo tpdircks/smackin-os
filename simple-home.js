@@ -57,7 +57,6 @@
     batchrec:  { go: "mixing:batchrec", icon: "notebook-pen", t: { en: "Batch record", es: "Registro de lote", pt: "Registro de lote" }, h: { en: "One sheet per flavor, date, and shift.", es: "Una hoja por sabor, fecha y turno.", pt: "Uma folha por sabor, data e turno." } },
     pmacout:   { go: "pmac:pmacout", icon: "package-open", t: { en: "Log bags off P-Mac", es: "Registrar bolsas de P-Mac", pt: "Registrar sacos da P-Mac" }, h: { en: "Log finished bags as they come off the line.", es: "Registre bolsas terminadas al salir.", pt: "Registre sacos prontos ao sair da linha." } },
     wastelog:  { go: "pmac:wastelog", icon: "trash-2", t: { en: "End-of-shift waste", es: "Desperdicio del turno", pt: "Desperdicio do turno" }, h: { en: "Waste by line, type and reason. A 0 row if none.", es: "Desperdicio por linea, tipo y razon. Fila en 0 si no hubo.", pt: "Desperdicio por linha, tipo e motivo. Linha 0 se nao houve." } },
-    wipsnap:   { go: "pmac:wipsnap", icon: "layers", t: { en: "End-of-day WIP", es: "WIP del dia", pt: "WIP do dia" }, h: { en: "WIP by flavor, size, stage and location.", es: "WIP por sabor, tamano, etapa y ubicacion.", pt: "WIP por sabor, tamanho, etapa e local." } },
     pallet:    { go: "pmac:trPmac", icon: "package-check", t: { en: "Finish a pallet", es: "Terminar una paleta", pt: "Fechar um palete" }, h: { en: "Scan the pallet and print its label.", es: "Escanee la paleta e imprima su etiqueta.", pt: "Escaneie o palete e imprima a etiqueta." } },
     buildret:  { go: "ret:retailprod", icon: "store", t: { en: "Build a retail pallet", es: "Armar paleta retail", pt: "Montar palete varejo" }, h: { en: "Scan or pick the pallet and add it to stock.", es: "Escanee o elija la paleta y agreguela.", pt: "Escaneie ou escolha o palete e adicione." } },
     buildecom: { go: "ecom:ecomprod", icon: "laptop", t: { en: "Build e-com items", es: "Armar e-com", pt: "Montar e-com" }, h: { en: "Log what you built for e-commerce.", es: "Registre lo que armo para e-commerce.", pt: "Registre o que montou para e-commerce." } },
@@ -88,7 +87,7 @@
     { id: "quality", t: { en: "Quality / SQF", es: "Calidad / SQF", pt: "Qualidade / SQF" }, jobs: ["checklists", "hold", "ccp", "coa", "sqf", "trailer", "trace"] },
     { id: "shipping", t: { en: "Shipping / Fulfillment", es: "Envios / Fulfillment", pt: "Envios / Fulfillment" }, jobs: ["orders", "buildret", "buildecom", "lotpull", "trailer", "shiplog", "docs"] },
     { id: "office", t: { en: "Office", es: "Oficina", pt: "Escritorio" }, jobs: ["pos", "sps", "importord", "docs", "fix", "big"] },
-    { id: "manager", t: { en: "Manager", es: "Gerente", pt: "Gerente" }, jobs: ["big", "inhub", "prodhub", "outhub", "sqf", "daily", "wipsnap"] }
+    { id: "manager", t: { en: "Manager", es: "Gerente", pt: "Gerente" }, jobs: ["big", "inhub", "prodhub", "outhub", "sqf", "daily"] }
   ];
   function roleById(id) { for (var i = 0; i < ROLES.length; i++) if (ROLES[i].id === id) return ROLES[i]; return null; }
   function getRole() { try { return root.localStorage ? root.localStorage.getItem(ROLE_KEY) || "" : ""; } catch (e) { return ""; } }

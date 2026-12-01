@@ -621,7 +621,7 @@
   tab("purch", NL("Purchasing", "Compras", "Compras"), "shopping-cart", "purchasing", "", "purchasing expreceipts reorder15");
   tab("inb", NL("Inbound", "Entrada", "Entrada"), "arrow-down-to-line", "inhub", "", "inhub | dock: receive recvlog services | check: coalib quarantine | store: move");
   tab("mixing", NL("Mixing", "Mezcla", "Mistura"), "cooking-pot", "mixing", "prodorders trMix batchrec", "today: mixing prodready | supplies: seasoning reordertracker | recipes: recipes");
-  tab("pmac", NL("P-Mac", "P-Mac", "P-Mac"), "package", "pmac", "prodorders pmacout trPmac", "today: pmac fglots | shiftend: wastelog wipsnap | more: produce");
+  tab("pmac", NL("P-Mac", "P-Mac", "P-Mac"), "package", "pmac", "prodorders pmacout trPmac", "today: pmac fglots | shiftend: wastelog | more: produce");
   tab("inv", NL("Inventory", "Inventario", "Estoque"), "boxes", "dash", "receive adjust count move alerts", "stock: dash finbags flavinv dtfg seed returns | where: locations facility trMove | catalog: skus printlabels analytics");
   tab("ret", NL("Retail", "Retail", "Varejo"), "store", "ordersRetail", "retailprod trShip", "orders: ordersRetail sps | build: prodlog stockbuild");
   tab("ecom", NL("E-commerce", "E-commerce", "E-commerce"), "shopping-cart", "ordersEcom", "ecomprod trUse", "orders: ordersEcom | pack: fulfilldaily skulookup | lots: trElog | plan: ecomdemand | issues: fulfillerr");

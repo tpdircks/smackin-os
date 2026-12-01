@@ -11,9 +11,13 @@
    Tables public.waste_log and public.wip_snapshot (open plant RLS, same as
    pmac_log; erp_reader can select). Schema:
    supabase/migrations/20261201170000_waste_log_wip_snapshot.sql
-   Save is an upsert on the natural key, so the same row entered twice is
-   corrected, not doubled. No delete on screen. Cloud only. One observer.
-   No timers.
+   v331: each waste save adds its own row (a second spill on the same shift
+   adds, it does not replace). Edit fixes a row; the author can delete it.
+   One unit per waste type (seed, seasoning, film in lb; finished bags in
+   bags). Saving real waste clears that shift/line's No waste row; No waste
+   is refused when waste is already logged (DB trigger waste_log_none_guard).
+   WIP snapshot is held: no menu or Home button opens it (table kept, unused).
+   Cloud only. One observer. No timers.
    ========================================================================== */
 (function (root) {
   "use strict";
@@ -49,7 +53,8 @@
       needReason: "Pick the reason.", needNote: "Reason Other needs a note.", needFlavor: "Pick the flavor.", needStage: "Pick the stage.", needLoc: "Type the location.",
       needDate: "Pick the date.", zeroHint: "For waste above 0 pick a type and reason. Use No waste this shift for a 0 row.",
       empty: "Nothing logged yet.", recent: "Last 30 days", anyFlavor: "Not flavor specific", anySize: "Not size specific", pick: "Pick...",
-      none: "No waste", total: "rows", sameKey: "Same date, shift, line, flavor, size, type and reason updates that row.",
+      none: "No waste", total: "rows",
+      sameKey: "Each save adds its own row. Use Edit to fix a row, or Delete on your own row.", del: "Delete", confirmDel: "Delete this waste row?", deleted: "Deleted", notMine: "Only the person who entered this row can delete it.", wasteExists: "This shift and line already has waste logged. Delete those rows first if there really was none.", noneExists: "No waste is already saved for this shift and line.", unitFixed: "Unit is set by the waste type.",
       sameKeyWip: "Same date, flavor, size, stage and location updates that row.",
       t_seed: "Seed", t_seasoning: "Seasoning", t_film: "Film", t_finished_bags: "Finished bags", t_none: "None",
       r_startup_changeover: "Startup / changeover", r_seal_film_defect: "Seal / film defect", r_spill: "Spill", r_qa_reject: "QA reject",
@@ -68,7 +73,8 @@
       needReason: "Elija la razon.", needNote: "Otra razon necesita una nota.", needFlavor: "Elija el sabor.", needStage: "Elija la etapa.", needLoc: "Escriba la ubicacion.",
       needDate: "Elija la fecha.", zeroHint: "Para desperdicio mayor a 0 elija tipo y razon. Use Sin desperdicio para una fila en 0.",
       empty: "Nada registrado.", recent: "Ultimos 30 dias", anyFlavor: "Sin sabor especifico", anySize: "Sin tamano especifico", pick: "Elegir...",
-      none: "Sin desperdicio", total: "filas", sameKey: "La misma fecha, turno, linea, sabor, tamano, tipo y razon actualiza esa fila.",
+      none: "Sin desperdicio", total: "filas",
+      sameKey: "Cada guardado agrega su propia fila. Use Editar para corregir, o Borrar en su propia fila.", del: "Borrar", confirmDel: "Borrar esta fila de desperdicio?", deleted: "Borrado", notMine: "Solo quien registro esta fila puede borrarla.", wasteExists: "Este turno y linea ya tiene desperdicio registrado. Borre esas filas primero si de verdad no hubo.", noneExists: "Sin desperdicio ya esta guardado para este turno y linea.", unitFixed: "La unidad depende del tipo de desperdicio.",
       sameKeyWip: "La misma fecha, sabor, tamano, etapa y ubicacion actualiza esa fila.",
       t_seed: "Semilla", t_seasoning: "Sazon", t_film: "Pelicula", t_finished_bags: "Bolsas terminadas", t_none: "Ninguno",
       r_startup_changeover: "Arranque / cambio", r_seal_film_defect: "Defecto de sello / pelicula", r_spill: "Derrame", r_qa_reject: "Rechazo QA",
@@ -87,7 +93,8 @@
       needReason: "Escolha o motivo.", needNote: "Motivo Outro precisa de nota.", needFlavor: "Escolha o sabor.", needStage: "Escolha a etapa.", needLoc: "Digite o local.",
       needDate: "Escolha a data.", zeroHint: "Para desperdicio acima de 0 escolha tipo e motivo. Use Sem desperdicio para uma linha 0.",
       empty: "Nada lancado.", recent: "Ultimos 30 dias", anyFlavor: "Sem sabor especifico", anySize: "Sem tamanho especifico", pick: "Escolher...",
-      none: "Sem desperdicio", total: "linhas", sameKey: "A mesma data, turno, linha, sabor, tamanho, tipo e motivo atualiza essa linha.",
+      none: "Sem desperdicio", total: "linhas",
+      sameKey: "Cada salvamento adiciona sua propria linha. Use Editar para corrigir, ou Apagar na sua propria linha.", del: "Apagar", confirmDel: "Apagar esta linha de desperdicio?", deleted: "Apagado", notMine: "So quem lancou esta linha pode apaga-la.", wasteExists: "Este turno e linha ja tem desperdicio lancado. Apague essas linhas primeiro se realmente nao houve.", noneExists: "Sem desperdicio ja esta salvo para este turno e linha.", unitFixed: "A unidade depende do tipo de desperdicio.",
       sameKeyWip: "A mesma data, sabor, tamanho, etapa e local atualiza essa linha.",
       t_seed: "Semente", t_seasoning: "Tempero", t_film: "Filme", t_finished_bags: "Sacos prontos", t_none: "Nenhum",
       r_startup_changeover: "Partida / troca", r_seal_film_defect: "Defeito de selo / filme", r_spill: "Derramamento", r_qa_reject: "Rejeicao QA",
@@ -141,13 +148,12 @@
     var type = zero ? "none" : trim(input.waste_type);
     var reason = zero ? "none" : trim(input.reason);
     var qty = zero ? 0 : qtyOk(input.quantity);
-    var unit = trim(input.unit) || (TYPE_UNIT[type] || "lb");
+    var unit = zero ? "lb" : (TYPE_UNIT[type] || "lb");
     if (!zero) {
       if (WASTE_TYPES.indexOf(type) < 0) return { ok: false, msg: "needType" };
       if (REASONS.indexOf(reason) < 0) return { ok: false, msg: "needReason" };
       if (qty == null) return { ok: false, msg: "needQty" };
     }
-    if (WASTE_UNITS.indexOf(unit) < 0) unit = "lb";
     var note = zero ? "" : trim(input.reason_note);
     if (reason === "other" && !note) return { ok: false, msg: "needNote" };
     return {
@@ -395,10 +401,10 @@
       var prev = current();
       var q = prev
         ? c.from(cfg.table).update(built.row).eq("id", prev.id).select("id")
-        : c.from(cfg.table).upsert(built.row, { onConflict: cfg.conflict }).select("id");
+        : (cfg.insertOnly ? c.from(cfg.table).insert(built.row).select("id") : c.from(cfg.table).upsert(built.row, { onConflict: cfg.conflict }).select("id"));
       q.then(function (r) {
         S.saving = false;
-        if (r && r.error) { S.error = (r.error.code === "23505" ? cfg.dupMsg() + " " : "") + (r.error.message || tx("fail")); paint(); return; }
+        if (r && r.error) { S.error = cfg.errMsg ? cfg.errMsg(r.error) : ((r.error.code === "23505" ? cfg.dupMsg() + " " : "") + (r.error.message || tx("fail"))); paint(); return; }
         if (!r || !r.data || !r.data.length) { S.error = tx("fail"); paint(); return; }
         keepName(built.row.entered_by);
         S.error = "";
@@ -433,11 +439,43 @@
       },
       cancel: function () { S.editId = null; S.draft = {}; S.error = ""; S.skip = true; paint(); },
       changed: function () { capture(); paint(); },
+      remove: function (id) {
+        if (!cfg.allowDelete || S.saving) return;
+        var row = null;
+        for (var i = 0; i < S.rows.length; i++) if (String(S.rows[i].id) === String(id)) row = S.rows[i];
+        if (!row) return;
+        capture();
+        if (!isMine(row)) { S.error = tx("notMine"); S.skip = true; paint(); return; }
+        if (root.confirm && !root.confirm(tx("confirmDel"))) return;
+        var c = client();
+        if (!c || !cloudReady()) { S.error = tx("cloud"); S.skip = true; paint(); return; }
+        S.saving = true;
+        c.from(cfg.table).delete().eq("id", row.id).select("id").then(function (r) {
+          S.saving = false;
+          if (r && r.error) { S.error = r.error.message || tx("fail"); S.skip = true; paint(); return; }
+          if (String(S.editId) === String(row.id)) { S.editId = null; }
+          S.error = "";
+          S.skip = true;
+          toast(tx("deleted"));
+          load().then(function () { if (S.open) paint(); }).catch(showError);
+        }).catch(function (e) { S.saving = false; S.error = (e && e.message) || tx("fail"); S.skip = true; paint(); });
+      },
       state: function () { return S; }
     };
     return api;
   }
 
+  function myEmail() { return String(readEmail() || email || "").trim().toLowerCase(); }
+  function isMine(r) {
+    var me = myEmail();
+    return !!(me && r && r.entered_by_email && String(r.entered_by_email).trim().toLowerCase() === me);
+  }
+  function wasteErr(e) {
+    var m = String((e && e.message) || "");
+    if (/WASTE_EXISTS/.test(m)) return tx("wasteExists");
+    if (e && e.code === "23505" && /waste_log_one_none/.test(m)) return tx("noneExists");
+    return m || tx("fail");
+  }
   function errBlock(S, prefix) {
     return S.error ? '<p class="hint" id="' + prefix + '-err" style="color:#b42318;font-weight:700">' + esc(S.error) + "</p>" : "";
   }
@@ -445,8 +483,8 @@
 
   var WASTE = makeScreen({
     id: "wastelog", prefix: "wl", table: "waste_log", dateCol: "log_date", title: "wTitle",
-    conflict: "log_date,shift,line,flavor_code,bag_size,waste_type,reason",
-    dupMsg: function () { return tx("sameKey"); },
+    insertOnly: true, allowDelete: true, errMsg: wasteErr,
+    dupMsg: function () { return tx("noneExists"); },
     build: function (d, em) { var x = Object.assign({}, d); x.flavor_name = flavorName(x.flavor_code); return wasteRow(x, em); },
     fields: [
       { key: "log_date", el: "date" }, { key: "shift", el: "shift" }, { key: "line", el: "line" }, { key: "no_waste", el: "zero" },
@@ -464,7 +502,7 @@
       var src = S.draft || {};
       var zero = !!src.no_waste;
       var dis = zero ? " disabled" : "";
-      var unit = src.unit || TYPE_UNIT[src.waste_type] || "lb";
+      var unit = zero ? "lb" : (TYPE_UNIT[src.waste_type] || "");
       var lineList = '<datalist id="wl-lines">' + lines.map(function (l) { return '<option value="' + esc(l) + '"></option>'; }).join("") + "</datalist>";
       var form = '<div class="ordform" id="wl-form">' + lineList +
         (editing ? '<p class="hint">&#9998; ' + esc(tx("edit")) + "</p>" : "") +
@@ -476,7 +514,7 @@
         '<div><label>' + esc(tx("size")) + '</label><select id="wl-size">' + opts(SIZES.slice(1), src.bag_size || "", sizeLabel, tx("anySize")) + "</select></div></div>" +
         '<div class="row"><div><label>' + esc(tx("type")) + '</label><select id="wl-type" onchange="WASTELOG.changed()"' + dis + ">" + opts(WASTE_TYPES, zero ? "" : (src.waste_type || ""), function (v) { return tx("t_" + v); }, tx("pick")) + "</select></div>" +
         '<div><label>' + esc(tx("qty")) + '</label><input id="wl-qty" inputmode="decimal" autocomplete="off"' + dis + ' value="' + esc(zero ? "0" : (src.quantity || "")) + '"></div>' +
-        '<div><label>' + esc(tx("unit")) + '</label><select id="wl-unit">' + opts(WASTE_UNITS, unit) + "</select></div></div>" +
+        '<div><label>' + esc(tx("unit")) + '</label><input id="wl-unit" disabled title="' + esc(tx("unitFixed")) + '" value="' + esc(unit || "-") + '"></div></div>' +
         '<div class="row"><div><label>' + esc(tx("reason")) + '</label><select id="wl-reason" onchange="WASTELOG.changed()"' + dis + ">" + opts(REASONS, zero ? "" : (src.reason || ""), function (v) { return tx("r_" + v); }, tx("pick")) + "</select></div>" +
         '<div><label>' + esc(tx("reasonNote")) + '</label><input id="wl-rnote" autocomplete="off"' + dis + ' value="' + esc(src.reason_note || "") + '"></div></div>' +
         '<div><label>' + esc(tx("notes")) + '</label><input id="wl-notes" autocomplete="off" value="' + esc(src.notes || "") + '"></div>' +
@@ -493,7 +531,8 @@
           "<td>" + esc(zr ? tx("none") : tx("t_" + r.waste_type)) + "</td><td>" + esc(r.quantity) + " " + esc(r.unit) + "</td>" +
           "<td>" + esc(zr ? "-" : tx("r_" + r.reason)) + (r.reason_note ? '<div class="muted sm">' + esc(r.reason_note) + "</div>" : "") + "</td>" +
           "<td>" + esc(r.notes || "") + "</td><td>" + esc(r.entered_by || "") + "</td>" +
-          '<td><button class="ghost sm" type="button" onclick="WASTELOG.edit(\'' + esc(r.id) + '\')">' + esc(tx("edit")) + "</button></td></tr>";
+          '<td><button class="ghost sm" type="button" onclick="WASTELOG.edit(\'' + esc(r.id) + '\')">' + esc(tx("edit")) + "</button>" +
+          (isMine(r) ? ' <button class="ghost sm wl-del" type="button" onclick="WASTELOG.remove(\'' + esc(r.id) + '\')">' + esc(tx("del")) + "</button>" : "") + "</td></tr>";
       }).join("");
       var table = S.rows.length
         ? '<div style="overflow:auto"><table><thead><tr><th>' + [tx("date"), tx("shift"), tx("line"), tx("flavor"), tx("size"), tx("type"), tx("qty"), tx("reason"), tx("notesH"), tx("by"), ""].map(esc).join("</th><th>") + '</th></tr></thead><tbody id="wl-rows">' + body + "</tbody></table></div>"
@@ -558,13 +597,13 @@
   var wasteChanged = WASTE.changed;
   WASTE.changed = function () {
     var ty = $("wl-type"), un = $("wl-unit");
-    if (ty && un && TYPE_UNIT[ty.value] && document.activeElement === ty) un.value = TYPE_UNIT[ty.value];
+    if (ty && un) un.value = TYPE_UNIT[ty.value] || "-";
     wasteChanged();
   };
 
   var pure = {
     SIZES: SIZES, WASTE_TYPES: WASTE_TYPES, REASONS: REASONS, WASTE_UNITS: WASTE_UNITS, STAGES: STAGES, WIP_UNITS: WIP_UNITS,
-    wasteRow: wasteRow, wipRow: wipRow, TXT: TXT
+    TYPE_UNIT: TYPE_UNIT, wasteRow: wasteRow, wipRow: wipRow, TXT: TXT
   };
   if (typeof module !== "undefined" && module.exports && (typeof root === "undefined" || !root.document)) {
     module.exports = pure;
