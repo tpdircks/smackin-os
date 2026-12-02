@@ -1,6 +1,5 @@
-/* Dollar Tree finished goods. One row per pallet in
-   public.dollar_tree_finished_goods. The screen starts empty.
-   Oct 28 on-hand is an unconfirmed note, never a pallet row.
+/* Finished boxed 2.75 oz cases. One row per pallet in
+   public.dollar_tree_finished_goods. SKU ids stay DT275-*.
    Save matches the database: inventory@smackinsnacks.com and
    troy.dircks@smackinsnacks.com. Everyone else is view only.
    There is no delete. Unknown cases and units stay blank, not zero.
@@ -39,14 +38,15 @@
   }
   var TXT = {
     en: {
-      title: "Dollar Tree Finished Goods",
-      hint: "Pallets of Dollar Tree 2.75 oz bags. This list starts empty. Save is limited to inventory@smackinsnacks.com and Troy. There is no delete.",
-      stale: "Unconfirmed Oct 28 Dollar Tree stock, not loaded as pallets: BBQ 7,920, Cinnamon Churro 68,160, Garlic Parm 3,600. Waiting on Jesus.",
-      pmac: "Unverified P-Mac run on Aug 17: machine 42, flavor S03 BYBBQ, 2.75 oz, 25 boxes, 3,000 packages. No match to a Dollar Tree pallet. Not counted.",
-      empty: "No Dollar Tree pallets yet.",
+      title: "2.75 oz Finished Cases",
+      hint: "Finished boxed 2.75 oz cases. One row is one pallet. Save is limited to inventory@smackinsnacks.com and Troy. There is no delete.",
+      loaded: "Nov 6 count is loaded as ready-to-ship pallets. These rows are the finished boxed 2.75 oz cases.",
+      stale: "Older Oct 28 bag note, not these pallets: BBQ 7,920, Cinnamon Churro 68,160, Garlic Parm 3,600.",
+      pmac: "Aug 17 P-Mac note: machine 42, flavor S03 BYBBQ, 2.75 oz, 25 boxes, 3,000 packages. Not a finished case pallet.",
+      empty: "No finished case pallets yet.",
       viewOnly: "View only. Saves are limited to inventory@smackinsnacks.com and Troy.",
-      signIn: "Sign in to view Dollar Tree finished goods. Nothing is stored in this browser.",
-      cloud: "Dollar Tree finished goods load from the cloud only.",
+      signIn: "Sign in to view finished boxed 2.75 oz cases. Nothing is stored in this browser.",
+      cloud: "Finished boxed 2.75 oz cases load from the cloud only.",
       sku: "SKU", pallet: "Pallet ID", lot: "Lot", location: "Location",
       cases: "Cases", units: "Units", built: "Date built", status: "Status",
       shipRef: "Shipment ref", notes: "Notes", operator: "Operator",
@@ -54,7 +54,7 @@
       unknown: "unknown", save: "Save pallet", edit: "Save changes", cancel: "Cancel",
       refresh: "Refresh", own: "Only the account that saved this pallet can edit it.",
       needPallet: "Pallet ID is required.",
-      needSku: "Choose a Dollar Tree SKU.",
+      needSku: "Choose a 2.75 oz case SKU.",
       needBy: "Operator is required.",
       qty: "Cases and units must be blank or a number from 0 to 100,000. Blank means unknown, not zero.",
       shipHint: "Ready to ship stores no shipment ref and no shipped time. Shipped stores the ref and the time. History records who changed it.",
@@ -63,14 +63,15 @@
       shippedAt: "Shipped time"
     },
     es: {
-      title: "Producto terminado Dollar Tree",
-      hint: "Tarimas de bolsas Dollar Tree 2.75 oz. Esta lista empieza vacia. Guardar es solo para inventory@smackinsnacks.com y Troy. No hay borrado.",
-      stale: "Stock Dollar Tree del 28 de octubre sin confirmar, no cargado como tarimas: BBQ 7,920, Cinnamon Churro 68,160, Garlic Parm 3,600. Esperando a Jesus.",
-      pmac: "Corrida P-Mac sin verificar del 17 de agosto: maquina 42, sabor S03 BYBBQ, 2.75 oz, 25 cajas, 3,000 paquetes. Sin union a una tarima Dollar Tree. No se cuenta.",
-      empty: "Aun no hay tarimas Dollar Tree.",
+      title: "Cajas terminadas 2.75 oz",
+      hint: "Cajas terminadas de 2.75 oz. Una fila es una tarima. Guardar es solo para inventory@smackinsnacks.com y Troy. No hay borrado.",
+      loaded: "El conteo del 6 de noviembre esta cargado como tarimas listas para enviar. Estas filas son las cajas terminadas de 2.75 oz.",
+      stale: "Nota vieja de bolsas del 28 de octubre, no estas tarimas: BBQ 7,920, Cinnamon Churro 68,160, Garlic Parm 3,600.",
+      pmac: "Nota P-Mac del 17 de agosto: maquina 42, sabor S03 BYBBQ, 2.75 oz, 25 cajas, 3,000 paquetes. No es una tarima de cajas terminadas.",
+      empty: "Aun no hay tarimas de cajas terminadas.",
       viewOnly: "Solo lectura. Guardar es solo para inventory@smackinsnacks.com y Troy.",
-      signIn: "Inicie sesion para ver el producto terminado Dollar Tree. Nada se guarda en este navegador.",
-      cloud: "El producto terminado Dollar Tree se carga solo desde la nube.",
+      signIn: "Inicie sesion para ver las cajas terminadas de 2.75 oz. Nada se guarda en este navegador.",
+      cloud: "Las cajas terminadas de 2.75 oz se cargan solo desde la nube.",
       sku: "SKU", pallet: "ID de tarima", lot: "Lote", location: "Ubicacion",
       cases: "Cajas", units: "Unidades", built: "Fecha de armado", status: "Estado",
       shipRef: "Ref. de envio", notes: "Notas", operator: "Operador",
@@ -78,7 +79,7 @@
       unknown: "desconocido", save: "Guardar tarima", edit: "Guardar cambios", cancel: "Cancelar",
       refresh: "Actualizar", own: "Solo la cuenta que guardo esta tarima puede editarla.",
       needPallet: "El ID de tarima es obligatorio.",
-      needSku: "Elija un SKU de Dollar Tree.",
+      needSku: "Elija un SKU de cajas 2.75 oz.",
       needBy: "El operador es obligatorio.",
       qty: "Cajas y unidades van en blanco o un numero de 0 a 100,000. En blanco es desconocido, no cero.",
       shipHint: "Listo para enviar no guarda ref. ni hora. Enviado guarda la ref. y la hora. El historial registra quien lo cambio.",
@@ -87,14 +88,15 @@
       shippedAt: "Hora de envio"
     },
     pt: {
-      title: "Produto acabado Dollar Tree",
-      hint: "Paletes de sacos Dollar Tree 2.75 oz. Esta lista comeca vazia. Salvar e so para inventory@smackinsnacks.com e Troy. Nao ha exclusao.",
-      stale: "Estoque Dollar Tree de 28 de outubro sem confirmacao, nao carregado como paletes: BBQ 7,920, Cinnamon Churro 68,160, Garlic Parm 3,600. Aguardando Jesus.",
-      pmac: "Corrida P-Mac nao verificada em 17 de agosto: maquina 42, sabor S03 BYBBQ, 2.75 oz, 25 caixas, 3.000 pacotes. Sem ligacao a um palete Dollar Tree. Nao entra na contagem.",
-      empty: "Nenhum palete Dollar Tree ainda.",
+      title: "Caixas acabadas 2.75 oz",
+      hint: "Caixas acabadas de 2.75 oz. Uma linha e um palete. Salvar e so para inventory@smackinsnacks.com e Troy. Nao ha exclusao.",
+      loaded: "A contagem de 6 de novembro esta carregada como paletes prontos para enviar. Estas linhas sao as caixas acabadas de 2.75 oz.",
+      stale: "Nota antiga de sacos de 28 de outubro, nao estes paletes: BBQ 7,920, Cinnamon Churro 68,160, Garlic Parm 3,600.",
+      pmac: "Nota P-Mac de 17 de agosto: maquina 42, sabor S03 BYBBQ, 2.75 oz, 25 caixas, 3.000 pacotes. Nao e um palete de caixas acabadas.",
+      empty: "Nenhum palete de caixas acabadas ainda.",
       viewOnly: "Somente leitura. Salvar e so para inventory@smackinsnacks.com e Troy.",
-      signIn: "Entre para ver o produto acabado Dollar Tree. Nada fica neste navegador.",
-      cloud: "O produto acabado Dollar Tree vem so da nuvem.",
+      signIn: "Entre para ver as caixas acabadas de 2.75 oz. Nada fica neste navegador.",
+      cloud: "As caixas acabadas de 2.75 oz vem so da nuvem.",
       sku: "SKU", pallet: "ID do palete", lot: "Lote", location: "Local",
       cases: "Caixas", units: "Unidades", built: "Data de montagem", status: "Status",
       shipRef: "Ref. de envio", notes: "Notas", operator: "Operador",
@@ -102,7 +104,7 @@
       unknown: "desconhecido", save: "Salvar palete", edit: "Salvar alteracoes", cancel: "Cancelar",
       refresh: "Atualizar", own: "So a conta que salvou este palete pode editar.",
       needPallet: "O ID do palete e obrigatorio.",
-      needSku: "Escolha um SKU Dollar Tree.",
+      needSku: "Escolha um SKU de caixas 2.75 oz.",
       needBy: "O operador e obrigatorio.",
       qty: "Caixas e unidades ficam em branco ou um numero de 0 a 100.000. Em branco e desconhecido, nao zero.",
       shipHint: "Pronto para enviar nao grava ref. nem hora. Enviado grava a ref. e a hora. O historico registra quem mudou.",
@@ -220,8 +222,12 @@
     var editing = state.editing || null;
     var src = editing || draft;
     var err = state.error || "";
-    var note = '<div class="ex warn" id="dtfg-stale"><b>' + esc(tx("stale")) + '</b></div>' +
-      '<div class="ex warn" id="dtfg-pmac"><b>' + esc(tx("pmac")) + '</b></div>';
+    var readyRows = 0;
+    rows.forEach(function (r) { if (r && String(r.status || "") === "ready_to_ship") readyRows++; });
+    var note = readyRows
+      ? '<div class="ex" id="dtfg-loaded"><b>' + esc(tx("loaded")) + '</b></div>'
+      : '<div class="ex warn" id="dtfg-stale"><b>' + esc(tx("stale")) + '</b></div>' +
+        '<div class="ex warn" id="dtfg-pmac"><b>' + esc(tx("pmac")) + '</b></div>';
     var form = "";
     if (!editor) {
       form = '<p class="hint" id="dtfg-viewonly">' + esc(tx("viewOnly")) + "</p>";
