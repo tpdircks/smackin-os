@@ -8,7 +8,7 @@
      array below, in that exact order. Each card stacks 1.5 oz bags, 4 oz bags,
      and Master Case (category mastercase, linked by flavor). Limited runs sit
      in a subsection after the core list.
-     Raw Goods — Packaging (film4/film15 by flavor), Seasoning, Sunflower Seeds
+     Raw Goods — Packaging (film4/film15/film275 by flavor), Seasoning, Sunflower Seeds
      (category seed, minus adhesion), Adhesion (maltodextrin), then
      Containers / Shippers (packaging, bucket, display, supply). Master cases
      stay on the finished-goods card, not in containers.
@@ -104,7 +104,7 @@
   // super:"raw" subsections render under one Raw Goods heading, in this order.
   var GROUPS = [
     { k: "finished", super: "", cats: ["bag4", "bag15", "mastercase"], byFlavor: true, icon: "\uD83D\uDECD\uFE0F" },
-    { k: "film", super: "raw", cats: ["film4", "film15"], byFlavor: true, icon: "\uD83C\uDF9E\uFE0F" },
+    { k: "film", super: "raw", cats: ["film4", "film15", "film275"], byFlavor: true, icon: "\uD83C\uDF9E\uFE0F" },
     { k: "seasoning", super: "raw", cats: ["seasoning"], byFlavor: true, icon: "\uD83E\uDDC2" },
     { k: "seed", super: "raw", cats: ["seed"], byFlavor: false, icon: "\uD83C\uDF3B" },
     { k: "adhesion", super: "raw", cats: ["adhesion"], byFlavor: false, icon: "\uD83E\uDDEA" },
@@ -113,13 +113,13 @@
   ];
   var GRP_OK = { all: 1, finished: 1, film: 1, seasoning: 1, seed: 1, adhesion: 1, containers: 1, other: 1 };
   var GRP_ALIAS = { bags: "finished", packaging: "containers" };
-  var SIZE_OF = { bag4: "4 oz", film4: "4 oz", bag15: "1.5 oz", film15: "1.5 oz" };
+  var SIZE_OF = { bag4: "4 oz", film4: "4 oz", bag15: "1.5 oz", film15: "1.5 oz", film275: "2.75 oz" };
   var GENERIC_FLAVOR = { rawseed: 1, base: 1, bucket: 1, packaging: 1, display: 1, supply: 1, other: 1 };
   var HOLD = { "RETURNS-HOLD": 1, "QUARANTINE": 1, "QA-HOLD": 1 };
   var LOC_SHOW = 6;
 
   var TXT = {
-    en: { title: "Floor view", sub: "Finished goods by flavor (1.5 oz, 4 oz, master case), then raw goods in WIP order.",
+    en: { title: "Floor view", sub: "Finished goods by flavor (1.5 oz, 4 oz, master case), then raw goods in WIP order. 2.75 oz film is with the other film.",
       cards: "Cards", table: "Table", all: "All",
       finished: "Finished Goods", lto: "Limited runs", raw: "Raw Goods",
       rawsub: "Packaging, seasoning, sunflower seeds, adhesion, then containers.",
@@ -188,7 +188,7 @@
     } catch (e) {}
     if (GRP_ALIAS[d.grp]) d.grp = GRP_ALIAS[d.grp];
     if (!GRP_OK[d.grp]) d.grp = "all";
-    if (d.size !== "all" && d.size !== "4 oz" && d.size !== "1.5 oz") d.size = "all";
+    if (d.size !== "all" && d.size !== "4 oz" && d.size !== "1.5 oz" && d.size !== "2.75 oz") d.size = "all";
     return d;
   })();
   function save() { try { localStorage.setItem(LS_KEY, JSON.stringify({ mode: st.mode, grp: st.grp, size: st.size, instock: st.instock })); } catch (e) {} }
@@ -247,7 +247,7 @@
     if (c === "adhesion" || (isAdhesion(it) && (c === "seed" || c === "base" || c === "other" || c === ""))) return "adhesion";
     if (c === "bag4" || c === "bag15") return "finished";
     if (c === "mastercase") return shipperMaster(it) ? "containers" : "finished";
-    if (c === "film4" || c === "film15") return "film";
+    if (c === "film4" || c === "film15" || c === "film275") return "film";
     if (c === "seasoning") return "seasoning";
     if (c === "seed") return "seed";
     if (c === "packaging" || c === "bucket" || c === "display" || c === "supply" || c === "sticker") return "containers";
@@ -338,13 +338,15 @@
     var c = catOf(r.it);
     if (c === "bag15" || c === "film15") return 0;
     if (c === "bag4" || c === "film4") return 1;
-    if (c === "mastercase") return 2;
+    if (c === "film275") return 2;
+    if (c === "mastercase") return 3;
     return 3;
   }
   function sizeBadge(it) {
     var c = catOf(it);
     if (c === "bag15" || c === "film15") return "1.5 oz";
     if (c === "bag4" || c === "film4") return "4 oz";
+    if (c === "film275") return "2.75 oz";
     if (c === "mastercase") return t("mastercase");
     return "";
   }
@@ -482,7 +484,7 @@
     });
     var parts;
     if (G.g.k === "finished" || G.g.k === "film") {
-      var order = ["1.5 oz", "4 oz", t("mastercase")];
+      var order = ["1.5 oz", "4 oz", "2.75 oz", t("mastercase")];
       parts = order.filter(function (s) { return bySize[s] != null; }).map(function (s) { return esc(s) + ': <b>' + fmt(bySize[s]) + '</b>'; });
     } else {
       parts = Object.keys(units).map(function (u) { return '<b>' + fmt(units[u]) + '</b> ' + esc(u); });
@@ -526,7 +528,7 @@
   function barHtml() {
     var grp = [["all", t("all")], ["finished", t("finished")], ["film", t("film")], ["seasoning", t("seasoning")], ["seed", t("seed")], ["adhesion", t("adhesion")], ["containers", t("containers")], ["other", t("other")]]
       .map(function (x) { return chip("grp", x[0], x[1]); }).join("");
-    var size = chip("size", "all", t("allSizes")) + chip("size", "4 oz", "4 oz") + chip("size", "1.5 oz", "1.5 oz");
+    var size = chip("size", "all", t("allSizes")) + chip("size", "4 oz", "4 oz") + chip("size", "1.5 oz", "1.5 oz") + chip("size", "2.75 oz", "2.75 oz");
     return '<div class="ivx-bar">' +
       '<div class="ivx-chips">' + grp + '</div>' +
       '<div class="ivx-chips">' + size +

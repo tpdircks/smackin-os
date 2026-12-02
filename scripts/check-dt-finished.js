@@ -55,7 +55,17 @@ eq(view.indexOf("id=\"dtfg-save\"") < 0, "view only has no save button");
 eq(view.indexOf("id=\"dtfg-empty\"") >= 0, "empty ledger");
 eq(view.indexOf("7,920") >= 0 && view.indexOf("68,160") >= 0 && view.indexOf("3,600") >= 0, "stale stock is visible as a note");
 eq(view.indexOf("id=\"dtfg-rows\"") < 0, "stale stock is not a pallet row");
-eq(view.indexOf("machine 42") >= 0, "unverified pmac run is separate");
+eq(view.indexOf("machine 42") >= 0, "pmac note stays separate when no pallets are loaded");
+eq(view.indexOf("Waiting on Jesus") < 0 && view.indexOf("Unverified") < 0 && view.indexOf("Unconfirmed") < 0, "empty ledger does not say the count is still waiting");
+
+var loaded = api.renderHtml({
+  email: "mattb@smackinsnacks.com",
+  rows: [{ id: "1", sku: "DT275-BBQ", pallet_id: "P-1", cases: 200, units: 3200, status: "ready_to_ship", entered_by: "Adriana", entered_by_email: "inventory@smackinsnacks.com" }]
+});
+eq(loaded.indexOf("id=\"dtfg-loaded\"") >= 0, "loaded count is the banner");
+eq(loaded.indexOf("id=\"dtfg-stale\"") < 0 && loaded.indexOf("id=\"dtfg-pmac\"") < 0, "old notes hide once ready-to-ship pallets are loaded");
+eq(loaded.indexOf("3200") >= 0, "detail screen still shows units");
+eq(loaded.indexOf("2.75 oz Finished Cases") >= 0, "screen title");
 eq(view.indexOf(".delete(") < 0 && view.indexOf("DTFINISHED.del") < 0, "no delete control");
 
 var edit = api.renderHtml({
@@ -76,9 +86,10 @@ eq(src.indexOf("\u2014") < 0 && src.indexOf("\u2013") < 0, "no em dash");
 ["en", "es", "pt"].forEach(function (k) {
   eq(api.TXT[k] && api.TXT[k].title && api.TXT[k].stale, "copy " + k);
 });
-eq(read("index.html").indexOf("dt-finished.js?b=1") >= 0, "script tag");
+eq(read("index.html").indexOf("dt-finished.js?b=2") >= 0, "script tag");
 eq(read("service-worker.js").indexOf('"./dt-finished.js"') >= 0, "precached");
-eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v319"') >= 0, "cache");
+eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v333"') >= 0, "cache");
+eq(src.indexOf("Waiting on Jesus") < 0 && src.indexOf("Unverified") < 0 && src.indexOf("Unconfirmed") < 0, "source does not contradict the loaded count");
 eq(read("dept-homes.js").indexOf('"dtfg"') >= 0, "inventory tab");
 
 if (fail.length) {

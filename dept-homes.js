@@ -67,7 +67,7 @@
   var INV_ACTIONS = ["receive", "adjust", "count", "move", "alerts"];
   var INV_SUB_SHORT = {
     trMove: { en: "Lot move", es: "Mover lote", pt: "Mover lote" },
-    dtfg: { en: "Dollar Tree", es: "Dollar Tree", pt: "Dollar Tree" }
+    dtfg: { en: "2.75 oz Finished Cases", es: "Cajas 2.75 oz", pt: "Caixas 2.75 oz" }
   };
 
   var TAB_DEPT = {
@@ -145,7 +145,7 @@
     alerts: { go: "alerts", icon: "bell", title: { en: "Alerts", es: "Alertas", pt: "Alertas" }, blurb: { en: "Out of stock, low stock, and seasoning dates.", es: "Agotado, stock bajo y fechas de sazon.", pt: "Esgotado, estoque baixo e datas de tempero." } },
     shortdated: { go: "disposition", icon: "archive", title: { en: "Short-Dated", es: "Short-Dated", pt: "Short-Dated" }, blurb: { en: "Finished goods flagged by date, with a disposition.", es: "Producto terminado marcado por fecha, con destino.", pt: "Produto acabado marcado por data, com destino." } },
     finbags: { go: "finbags", icon: "shopping-bag", title: { en: "Finished Bags", es: "Bolsas Terminadas", pt: "Sacos Terminados" }, blurb: { en: "Bags staged in storage after P-Mac.", es: "Bolsas en almacenamiento despues de P-Mac.", pt: "Sacos no estoque depois do P-Mac." } },
-    dtfg: { fn: "dtfg", icon: "store", title: { en: "Dollar Tree Finished Goods", es: "Producto terminado Dollar Tree", pt: "Produto acabado Dollar Tree" }, blurb: { en: "Dollar Tree 2.75 oz pallets. The list starts empty. Oct 28 stock is a note, not a pallet.", es: "Tarimas Dollar Tree 2.75 oz. La lista empieza vacia. El stock del 28 de octubre es una nota, no una tarima.", pt: "Paletes Dollar Tree 2.75 oz. A lista comeca vazia. O estoque de 28 de outubro e uma nota, nao um palete." } },
+    dtfg: { fn: "dtfg", icon: "store", title: { en: "2.75 oz Finished Cases", es: "Cajas terminadas 2.75 oz", pt: "Caixas acabadas 2.75 oz" }, blurb: { en: "Finished boxed 2.75 oz cases, ready to ship. One row is one pallet.", es: "Cajas terminadas de 2.75 oz, listas para enviar. Una fila es una tarima.", pt: "Caixas acabadas de 2.75 oz, prontas para enviar. Uma linha e um palete." } },
     move: { go: "move", icon: "arrow-left-right", title: { en: "Move / Pick", es: "Mover / Sacar", pt: "Mover / Separar" }, blurb: { en: "Move or pick inventory between locations.", es: "Mueva o saque inventario entre ubicaciones.", pt: "Mova ou separe estoque entre locais." } },
     locations: { go: "locations", icon: "map-pin", title: { en: "Locations", es: "Ubicaciones", pt: "Locais" }, blurb: { en: "See what is in each location now.", es: "Vea que hay en cada ubicacion ahora.", pt: "Veja o que ha em cada local agora." } },
     facility: { go: "facility", icon: "warehouse", title: { en: "Facility Map", es: "Mapa de Planta", pt: "Mapa da Planta" }, blurb: { en: "Plant map and pallet racks.", es: "Mapa de la planta y racks de tarimas.", pt: "Mapa da planta e racks de paletes." } },
@@ -563,7 +563,7 @@
     var pm = d("pmac");
     if (pm) { noBoard(pm); pm.fold = ["hist", "upload"]; pm.short.pmac = L("P-Mac status", "Estado", "Status"); pm.actionShort.trPmac = L("Finish a pallet", "Terminar paleta", "Fechar palete"); pm.actionShort.pmacout = L("Log bags", "Registrar bolsas", "Registrar sacos"); }
     var inv = d("inv");
-    if (inv) { inv.fold = ["dtfg", "facility", "seed", "skus", "printlabels", "analytics", "trMove"]; inv.short = inv.short || {}; inv.short.dash = L("On hand", "Existencias", "Em estoque"); }
+    if (inv) { inv.fold = ["facility", "seed", "skus", "printlabels", "analytics", "trMove"]; inv.short = inv.short || {}; inv.short.dash = L("On hand", "Existencias", "Em estoque"); }
     var ful = d("ful");
     if (ful) {
       ful.hidden = true; ful.keep = true; ful.bar = "outb";
@@ -622,7 +622,7 @@
   tab("inb", NL("Inbound", "Entrada", "Entrada"), "arrow-down-to-line", "inhub", "", "inhub | dock: receive recvlog services | check: coalib quarantine | store: move");
   tab("mixing", NL("Mixing", "Mezcla", "Mistura"), "cooking-pot", "mixing", "prodorders trMix batchrec", "today: mixing prodready | supplies: seasoning reordertracker | recipes: recipes");
   tab("pmac", NL("P-Mac", "P-Mac", "P-Mac"), "package", "pmac", "prodorders pmacout trPmac", "today: pmac fglots | shiftend: wastelog | more: produce");
-  tab("inv", NL("Inventory", "Inventario", "Estoque"), "boxes", "dash", "receive adjust count move alerts", "stock: dash finbags flavinv dtfg seed returns | where: locations facility trMove | catalog: skus printlabels analytics");
+  tab("inv", NL("Inventory", "Inventario", "Estoque"), "boxes", "dash", "receive adjust count move alerts", "stock: dash dtfg finbags flavinv seed returns | where: locations facility trMove | catalog: skus printlabels analytics");
   tab("ret", NL("Retail", "Retail", "Varejo"), "store", "ordersRetail", "retailprod trShip", "orders: ordersRetail sps | build: prodlog stockbuild");
   tab("ecom", NL("E-commerce", "E-commerce", "E-commerce"), "shopping-cart", "ordersEcom", "ecomprod trUse", "orders: ordersEcom | pack: fulfilldaily skulookup | lots: trElog | plan: ecomdemand | issues: fulfillerr");
   tab("outb", NL("Outbound", "Salida", "Saida"), "arrow-up-from-line", "outhub", "", "outhub | ship: trShip trailer shiplog shipments | docs: orderdocs");
@@ -647,7 +647,7 @@
     mixing: NL("Mixing status", "Estado de mezcla", "Status da mistura"), prodready: NL("Ready to produce", "Listo para producir", "Pronto para produzir"),
     trMix: NL("Scan lots", "Escanear lotes", "Escanear lotes"), batchrec: NL("Batch record", "Registro de lote", "Registro de lote"), prodorders: NL("Work orders", "Ordenes de trabajo", "Ordens de trabalho"),
     pmac: NL("P-Mac status", "Estado de P-Mac", "Status da P-Mac"), pmacout: NL("Log bags", "Registrar bolsas", "Registrar sacos"), trPmac: NL("Finish a pallet", "Terminar paleta", "Fechar palete"),
-    dash: NL("On hand", "Existencias", "Em estoque"), finbags: NL("Finished bags", "Bolsas terminadas", "Sacos prontos"), flavinv: NL("Flavor inventory", "Inventario por sabor", "Estoque por sabor"),
+    dash: NL("On hand", "Existencias", "Em estoque"), dtfg: NL("2.75 oz Finished Cases", "Cajas 2.75 oz", "Caixas 2.75 oz"), finbags: NL("Finished bags", "Bolsas terminadas", "Sacos prontos"), flavinv: NL("Flavor inventory", "Inventario por sabor", "Estoque por sabor"),
     facility: NL("Facility map", "Mapa de planta", "Mapa da planta"), trMove: NL("Lot move", "Mover lote", "Mover lote"), analytics: NL("Reports", "Reportes", "Relatorios"),
     ordersRetail: NL("Retail orders", "Ordenes retail", "Pedidos varejo"), sps: NL("SPS feed", "SPS", "SPS"), prodlog: NL("Pallet log", "Paletas", "Paletes"),
     stockbuild: NL("Stock build", "Construir inventario", "Montar estoque"), retailprod: NL("Log retail pallet", "Registrar paleta retail", "Registrar palete varejo"),
