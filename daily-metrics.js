@@ -841,12 +841,17 @@
       "<h2 class=\"sub2\">This week</h2>" + tiles(LOGISTICS, model.week.rolls, model.priorWeek.rolls) +
       "<h2 class=\"sub2\">This month</h2>" + tiles(LOGISTICS, model.month.rolls, model.priorMonth.rolls) + "</div>";
   }
+  function imrCard() {
+    if (!root || !root.IMR || typeof root.IMR.card !== "function") return "";
+    try { return root.IMR.card(); }
+    catch (e) { return ""; }
+  }
   function overview(model) {
     return '<div id="dm-root">' +
       '<div class="card"><div class="suprow"><h2 style="margin:0;flex:1">Daily Metrics</h2>' +
       '<div class="dm-date"><input id="dm-date" type="date" min="' + esc(model.windowFrom) + '" max="' + esc(model.today) + '" aria-label="Open one day" onchange="DAILYMETRICS.openDay(this.value)"></div>' +
       '<button type="button" class="ghost sm" onclick="DAILYMETRICS.reload()">Refresh</button></div>' +
-      '<p class="hint">Retail, e-com, and manufacturing, for this week and this month. Pick a date to open one day. No data means there is no row. A past weekday with no P-Mac row is marked Missing and is not counted as zero. Mini buckets are labeled MB and are not added to retail cases. Today in Denver is ' + esc(pretty(model.today)) + ".</p>" +
+      '<p class="hint">Retail, e-com, and manufacturing, for this week and this month. Pick a date to open one day. No data means there is no row. A past weekday with no P-Mac row is marked Missing and is not counted as zero. Mini buckets are labeled MB and are not added to retail cases. Individuals charts for e-com labels and retail cases are below the month. Today in Denver is ' + esc(pretty(model.today)) + ".</p>" +
       asofChips(model) + "</div>" +
       '<div class="card"><h2>This week</h2><p class="hint">' + esc(rangeLine("Totals use", model.week.dates[0], model.today, model.priorWeekFrom, model.priorWeekTo)) + " Retail and e-com charts each have their own scale. The charts show the full week, including days still ahead.</p>" +
       periodBody(model, model.week, model.weekChart, model.priorWeek.rolls, { retail: "wr", ecom: "we", pmac: "wp" }) +
@@ -855,6 +860,7 @@
       periodBody(model, model.month, model.month.cells, model.priorMonth.rolls, { retail: "mr", ecom: "me", pmac: "mp" }) +
       '<h2 class="sub2" style="margin-top:16px">Week by week, P-Mac packages</h2><p class="hint">Each bar is only the days in that week that fall inside this month. A hatched bar is not a zero.</p>' + weekBars(model) +
       '<h2 class="sub2" style="margin-top:16px">Month by day</h2>' + dayTable(model.month.cells) + "</div>" +
+      imrCard() +
       logistics(model) +
       '<div class="card">' + footnote(model) + '<p class="hint">Retail cases are production_pallets.cases for channel retail, split by the notes category. MINI BUCKETS are not included in retail cases. Metal detector boxes are production_days counter end minus counter start. E-com labels and Amazon bags are fulfillment_daily. P-Mac packages and boxes are pmac_history. Shipments, receipts, and quality stay in Logistics.</p></div>' +
       "</div>";
@@ -956,6 +962,9 @@
     go();
   }
   function reload() {
+    if (root && root.IMR && typeof root.IMR.reset === "function") {
+      try { root.IMR.reset(); } catch (e) {}
+    }
     state.loaded = false;
     state.loading = false;
     state.model = null;

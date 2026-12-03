@@ -94,8 +94,8 @@ eq(src.indexOf('class="dsg-wrap"') > 0 && src.indexOf("function fitSubs") > 0 &&
 eq(src.indexOf("@media(max-width:900px){#deptbar{display:grid;grid-template-columns:repeat(6,") > 0, "narrow screens show all top tabs in a grid");
 // Versions.
 var html = read("index.html");
-eq(html.indexOf('src="dept-homes.js?b=46"') > 0 && html.indexOf('src="simple-home.js?b=6"') > 0 && html.indexOf('src="inout-hubs.js?b=4"') > 0 && html.indexOf('src="smk-viz.js?b=3"') > 0 && html.indexOf('src="sw-escape.js?b=47"') > 0, "cache bust on changed files");
-eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v333"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v333", "v333");
+eq(html.indexOf('src="dept-homes.js?b=46"') > 0 && html.indexOf('src="simple-home.js?b=6"') > 0 && html.indexOf('src="inout-hubs.js?b=4"') > 0 && html.indexOf('src="smk-viz.js?b=3"') > 0 && html.indexOf('src="sw-escape.js?b=48"') > 0, "cache bust on changed files");
+eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v334"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v334", "v333");
 
 if (failed) { console.log(failed + " nav check(s) failed"); process.exit(1); }
 console.log("nav v2 ok");
