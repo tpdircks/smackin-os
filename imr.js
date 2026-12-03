@@ -235,21 +235,53 @@
     return out;
   }
 
-  function signalLines(result) {
-    var items = [];
+  function sideOf(value, center) {
+    if (gt(value, center)) return 1;
+    if (lt(value, center)) return -1;
+    return 0;
+  }
+  /* A run signal is stored on the day the window of 8 first completes, and
+     on each plotted day that extends it. The streak itself starts earlier:
+     the first plotted day on that same side of the center. */
+  function runStreaks(result) {
+    var groups = [];
     (result.signals || []).forEach(function (s) {
-      var prev = items.length ? items[items.length - 1] : null;
-      if ((s.type === "run-above" || s.type === "run-below") && prev && prev.type === s.type && prev.endIndex === s.index - 1) {
-        prev.end = s.date;
-        prev.endIndex = s.index;
+      if (s.type !== "run-above" && s.type !== "run-below") return;
+      var prev = groups.length ? groups[groups.length - 1] : null;
+      if (prev && prev.type === s.type && prev.signalEnd === s.index - 1) {
+        prev.signalEnd = s.index;
         return;
       }
-      items.push({ type: s.type, date: s.date, end: s.date, endIndex: s.index, index: s.index });
+      groups.push({ type: s.type, signalStart: s.index, signalEnd: s.index });
     });
-    return items.map(function (item) {
-      var when = item.end && item.end !== item.date ? (pretty(item.date) + " through " + pretty(item.end)) : pretty(item.date);
-      return when + " · Ask what changed · " + (SIGNAL[item.type] || item.type);
+    return groups.map(function (g) {
+      var want = g.type === "run-above" ? 1 : -1;
+      var start = g.signalStart;
+      while (start > 0 && sideOf(result.points[start - 1].value, result.center) === want) start--;
+      return {
+        type: g.type,
+        start: start,
+        end: g.signalEnd,
+        startDate: result.points[start].date,
+        endDate: result.points[g.signalEnd].date
+      };
     });
+  }
+  function signalLines(result) {
+    var streaks = runStreaks(result);
+    var streakAt = {};
+    streaks.forEach(function (st) { streakAt[st.type + ":" + st.end] = st; });
+    var items = [];
+    (result.signals || []).forEach(function (s) {
+      if (s.type === "run-above" || s.type === "run-below") {
+        var st = streakAt[s.type + ":" + s.index];
+        if (!st) return;
+        items.push(pretty(st.startDate) + " through " + pretty(st.endDate) + " · Ask what changed · " + SIGNAL[s.type]);
+        return;
+      }
+      items.push(pretty(s.date) + " · Ask what changed · " + (SIGNAL[s.type] || s.type));
+    });
+    return items;
   }
 
   function chartSvg(result, yLabel) {
@@ -296,9 +328,14 @@
     hline(result.center, "#2e7d32", "", "1.6");
     var coords = pts.map(function (p, i) { return xAt(i).toFixed(1) + "," + yAt(p.value).toFixed(1); }).join(" ");
     if (n > 1) svg += '<polyline points="' + coords + '" fill="none" stroke="#1d4e89" stroke-width="1.6"/>';
+    var runMark = {};
+    runStreaks(result).forEach(function (st) {
+      var k;
+      for (k = st.start; k <= st.end; k++) runMark[k] = 1;
+    });
     pts.forEach(function (p, i) {
       var beyond = p.signals.indexOf("above-limit") >= 0 || p.signals.indexOf("below-limit") >= 0;
-      var ask = p.signals.some(function (t) { return t !== "above-limit" && t !== "below-limit"; });
+      var ask = !!runMark[i] || p.signals.some(function (t) { return t !== "above-limit" && t !== "below-limit"; });
       var cx = xAt(i).toFixed(1);
       var cy = yAt(p.value).toFixed(1);
       var tip = pretty(p.date) + ": " + fmt(p.value);

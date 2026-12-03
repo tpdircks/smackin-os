@@ -95,9 +95,7 @@ assert.strictEqual(run.n, 16);
 assert.strictEqual(run.center, 11.75);
 assert.ok(run.points.every(function (p) { return p.value < run.ucl && p.value > run.lcl; }), "the run stays inside the limits");
 assert.deepStrictEqual(run.signals.map(function (s) { return s.date + " " + s.type; }), ["2026-07-16 run-above"]);
-assert.ok(IMR.signalLines(run)[0].indexOf("Jul 16") >= 0);
-assert.ok(IMR.signalLines(run)[0].indexOf("Ask what changed") >= 0);
-assert.ok(IMR.signalLines(run)[0].indexOf("8 in a row above the center") >= 0);
+assert.strictEqual(IMR.signalLines(run)[0], "Jul 9 through Jul 16 · Ask what changed · 8 in a row above the center");
 
 var longer = runPts.concat([{ date: "2026-07-17", value: 13 }]);
 var run2 = IMR.individuals(longer);
@@ -105,7 +103,18 @@ assert.deepStrictEqual(run2.signals.map(function (s) { return s.date + " " + s.t
   "2026-07-16 run-above",
   "2026-07-17 run-above"
 ]);
-assert.ok(IMR.signalLines(run2)[0].indexOf("Jul 16 through Jul 17") === 0);
+var longLine = IMR.signalLines(run2)[0];
+assert.strictEqual(longLine, "Jul 9 through Jul 17 · Ask what changed · 8 in a row above the center");
+assert.ok(longLine.indexOf("Jul 16 through") < 0, "a run longer than 8 is named from the start of the streak, not from the 8th point");
+var ringRows = longer.map(function (p, i) {
+  var day = 20 + i;
+  var month = day > 31 ? "08" : "07";
+  var dom = day > 31 ? day - 31 : day;
+  return { fdate: "2026-" + month + "-" + (dom < 10 ? "0" : "") + dom, ecom_total: p.value };
+});
+var longPage = IMR.renderCharts({ ecomRows: ringRows, palletRows: [], dayRows: [], columns: true });
+assert.ok(longPage.indexOf("Jul 28 through Aug 5") >= 0, "the shifted streak still names its first plotted day");
+assert.strictEqual((longPage.match(/stroke="#e07a1f"/g) || []).length, 9, "every plotted day of the streak gets the ask ring");
 
 var ecom = IMR.ecomLabelsByDay([
   { fdate: "2026-07-19", ecom_total: 500 },
