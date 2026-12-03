@@ -1192,13 +1192,31 @@ window.DB = (function () {
   // ---------- Daily Production log (Retail pallet log + per-day header) ----------
   function prodDay(date, channel) { channel = channel || "retail"; return (cache.prodDays || []).find(d => d.prod_date === date && (d.channel || "retail") === channel) || null; }
   function prodPallets(date) { return (cache.prodPallets || []).filter(p => p.prod_date === date); }
-  async function setProdDay(date, channel, patch, op) {
-    channel = channel || "retail";
+  function shapeProdDayFallback(date, channel, patch, op) {
     const row = Object.assign({ prod_date: date, channel: channel }, patch, { updated_by: op || "", updated_at: new Date().toISOString() });
     ["counter_start", "counter_end", "pallets_used"].forEach(k => { if (row[k] === "" || row[k] == null) delete row[k]; else row[k] = Number(row[k]); });
+    ["crew", "hours"].forEach(k => {
+      if (!Object.prototype.hasOwnProperty.call(row, k)) return;
+      if (row[k] === "" || row[k] == null) row[k] = null;
+      else {
+        const n = Number(row[k]);
+        row[k] = isFinite(n) ? n : null;
+      }
+    });
+    return row;
+  }
+  async function setProdDay(date, channel, patch, op) {
+    channel = channel || "retail";
+    const row = (window.IMR && typeof window.IMR.shapeProdDayRow === "function")
+      ? window.IMR.shapeProdDayRow(date, channel, patch, op)
+      : shapeProdDayFallback(date, channel, patch, op);
     if (mode === "cloud") {
       const r = await sb.from("production_days").upsert(row, { onConflict: "prod_date,channel" }).select();
-      if (r && r.error) return { ok: false, msg: r.error.message || "save failed" };
+      if (r && r.error) {
+        let msg = r.error.message || "save failed";
+        if (/crew|hours/i.test(msg) && /column|schema/i.test(msg)) msg = "Crew and hours are not on the production day record yet. The rest of the day still saves.";
+        return { ok: false, msg: msg };
+      }
       const cur = prodDay(date, channel);
       if (cur) Object.assign(cur, row); else cache.prodDays.push(row);
     } else {
