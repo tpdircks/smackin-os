@@ -2494,8 +2494,10 @@
       .sort((a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id)))
       .map(i => { let fl = (i.flavor && !/^box/i.test(i.flavor)) ? i.flavor : String(i.name || i.id).replace(/^Target Sleeve\s*-\s*/i, "").replace(/^Box - Master Case\s*/i, "").replace(/^Box - /i, ""); return '<option value="' + esc("Master Case (Target) — " + fl + " (ITEM:" + (i.code || i.id) + ")") + '"></option>'; }).join("");
     // Standard master case (MCS-S##): 6 cases x 12 packs = 72 x 4oz bags. Virtual return unit per core flavor
-    // (S01-S11) — derived from the 4oz bag items, so it never needs its own stock row. Restocks B4-S## x 72.
-    const stdMC = DB.items().filter(i => i.category === "bag4" && /^B4-S\d{2}$/i.test(String(i.code || "")))
+    // (S01-S11) plus Deep Dish Pizza (B4-L02) and Honey BBQ (B4-L04). Derived from the 4oz bag items,
+    // so it never needs its own stock row. The sheet label "L20 - PIZZA" is B4-L02, not B4-L20.
+    // Restocks the matching 4oz bag x 72. Other limited bags are not included.
+    const stdMC = DB.items().filter(i => i.category === "bag4" && (/^B4-S\d{2}$/i.test(String(i.code || "")) || /^B4-(L02|L04)$/i.test(String(i.code || ""))))
       .sort((a, b) => String(a.code).localeCompare(String(b.code)))
       .map(i => { const s = String(i.code).replace(/^B4-/i, ""); const fl = i.flavor || String(i.name || "").replace(/^Bags 4oz\s*-\s*/i, ""); return '<option value="' + esc("Master Case (Standard) — " + fl + " (ITEM:MCS-" + s + ")") + '"></option>'; }).join("");
     return packs + bags + masters + stdMC;
@@ -2507,12 +2509,13 @@
   function masterCaseBag(code) {
     code = String(code || "");
     let m = code.match(/^MCS-S0?(\d{1,2})$/i); if (m) return "B4-S" + ("0" + m[1]).slice(-2);
+    m = code.match(/^MCS-(L02|L04)$/i); if (m) return "B4-" + m[1].toUpperCase();
     m = code.match(/^SLV-S0?(\d{1,2})$/i);     if (m) return "B15-S" + ("0" + m[1]).slice(-2);
     return null;
   }
-  // Bags contained in one master case. Standard master case (MCS) = 6 cases x 12 packs = 72 bags.
+  // Bags contained in one master case. Standard master case (MCS-S##, MCS-L02, MCS-L04) = 6 cases x 12 packs = 72 bags.
   // Target sleeve (SLV) and everything else stay 1:1 (qty entered is already the bag/unit count).
-  function masterCasePacks(code) { return /^MCS-S/i.test(String(code || "")) ? 72 : 1; }
+  function masterCasePacks(code) { return (/^MCS-S/i.test(String(code || "")) || /^MCS-(L02|L04)$/i.test(String(code || ""))) ? 72 : 1; }
   // pull the SKU / ITEM:code out of a picked or typed value ("Name (SKU)" -> "SKU"; freehand -> as typed)
   function retParseSku(val) { const s = (val || "").trim(); const m = s.match(/\(([^)]+)\)\s*$/); return m ? m[1].trim() : s; }
   function retLineRow() {
@@ -5907,7 +5910,7 @@
         let product, item_code, is_kit = false, kit_sku = "", appItem = null;
         if (isItem) { const code = ln.sku.slice(5); appItem = DB.itemByCode(code); item_code = code;
           if (appItem) product = appItem.name;
-          else if (/^MCS-S\d{1,2}$/i.test(code)) { const bc = masterCaseBag(code); const bi = bc ? DB.itemByCode(bc) : null; product = "Master Case (Standard) - " + ((bi && (bi.flavor || bi.name)) || code); }
+          else if (/^MCS-S\d{1,2}$/i.test(code) || /^MCS-(L02|L04)$/i.test(code)) { const bc = masterCaseBag(code); const bi = bc ? DB.itemByCode(bc) : null; product = "Master Case (Standard) - " + ((bi && (bi.flavor || bi.name)) || code); }
           else product = code; }
         else { const meta = (window.KITS ? KITS.meta(ln.sku) : null) || {}; product = meta.name || ln.sku; item_code = ln.sku; is_kit = window.KITS ? KITS.isKit(ln.sku) : false; kit_sku = ln.sku; }
         const rec = Object.assign({}, hdr, { product: product, item_code: item_code, is_kit: is_kit, kit_sku: kit_sku, qty: ln.qty });

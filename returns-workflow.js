@@ -245,15 +245,33 @@
     if (d === "Restock" || row.restocked) return "RETURNS";
     return "";
   }
+  // Standard master case: 6 cases x 12 packs = 72 of the 4oz bag. Virtual unit, not an items row.
+  // Core flavors are B4-S##. Pizza and Honey BBQ use the same case:
+  // Deep Dish Pizza is B4-L02 (the sheet label "L20 - PIZZA" is not item B4-L20).
+  // Honey BBQ (A-Rod) is B4-L04. Other limited bags stay off this list.
+  function isStdMasterBag(code) {
+    code = String(code || "");
+    return /^B4-S\d{2}$/i.test(code) || /^B4-(L02|L04)$/i.test(code);
+  }
+  function isStdMasterCode(code) {
+    code = String(code || "");
+    return /^MCS-S\d{1,2}$/i.test(code) || /^MCS-(L02|L04)$/i.test(code);
+  }
   function masterCaseBag(code) {
     code = String(code || "");
     var m = code.match(/^MCS-S0?(\d{1,2})$/i);
     if (m) return "B4-S" + ("0" + m[1]).slice(-2);
+    m = code.match(/^MCS-(L02|L04)$/i);
+    if (m) return "B4-" + m[1].toUpperCase();
     m = code.match(/^SLV-S0?(\d{1,2})$/i);
     if (m) return "B15-S" + ("0" + m[1]).slice(-2);
     return "";
   }
-  function masterCasePacks(code) { return /^MCS-S/i.test(String(code || "")) ? 72 : 1; }
+  function masterCasePacks(code) {
+    code = String(code || "");
+    if (/^MCS-S/i.test(code) || /^MCS-(L02|L04)$/i.test(code)) return 72;
+    return 1;
+  }
   function parseSku(val) {
     var s = String(val || "").trim();
     var m = s.match(/\(([^)]+)\)\s*$/);
@@ -272,7 +290,7 @@
       var target = mcItem || appItem;
       out.item_code = code;
       out.product = target ? (target.name || target.flavor || code) : code;
-      if (/^MCS-S\d{1,2}$/i.test(code) && !target) out.product = "Master Case (Standard) - " + code;
+      if (isStdMasterCode(code) && !target) out.product = "Master Case (Standard) - " + code;
       if (target) {
         out.tracked = true;
         out.parts.push({ item_id: target.id, item: target, qty: qty * masterCasePacks(code) });
@@ -360,7 +378,7 @@
     }).map(function (i) {
       return '<option value="' + esc((i.name || i.id) + " (ITEM:" + (i.code || i.id) + ")") + '"></option>';
     }).join("");
-    var std = D.items().filter(function (i) { return i.category === "bag4" && /^B4-S\d{2}$/i.test(String(i.code || "")); })
+    var std = D.items().filter(function (i) { return i.category === "bag4" && isStdMasterBag(i.code); })
       .map(function (i) {
         var s = String(i.code).replace(/^B4-/i, "");
         var fl = i.flavor || i.name || s;
@@ -953,6 +971,7 @@
     parseSku: parseSku,
     masterCaseBag: masterCaseBag,
     masterCasePacks: masterCasePacks,
+    skuOptions: skuOptions,
     SCHEMA_SQL: SCHEMA_SQL,
     CONDITIONS: CONDITIONS,
     DISPS: DISPS
