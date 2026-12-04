@@ -161,6 +161,14 @@
   var schemaOk = null;
   var probing = false;
   var logQ = "";
+  // The log form lives in the DOM. A render rebuilds it from this draft so Add item,
+  // a channel switch, a failed save, or a background refresh cannot drop what was typed.
+  var logDraft = null;
+  var freshLog = false;
+  var pinDraft = false;
+  var queueDraft = {};
+  var queuePin = {};
+  var editDraft = null;
 
   function lang() {
     var doc = root.document;
@@ -387,10 +395,70 @@
       }).join("");
     return packs + bags + masters + std;
   }
-  function lineHtml() {
+  function blankDraft() {
+    return {
+      disp: "Hold", cust: "", ship: "", addr: "", order: "", track: "",
+      date: today(), reason: "", cond: "", notes: "", dest: "", destCustom: "",
+      op: "Adriana", lines: [{ sku: "", qty: "" }]
+    };
+  }
+  function readDraftFromDom() {
+    var doc = root.document;
+    if (!doc || !doc.getElementById("rw-lines")) return null;
+    var prev = logDraft || blankDraft();
+    var d = {
+      disp: val("rw-disp") || prev.disp || "Hold",
+      order: val("rw-order"),
+      track: val("rw-track"),
+      date: val("rw-date") || today(),
+      reason: val("rw-reason"),
+      cond: val("rw-cond"),
+      notes: val("rw-notes"),
+      dest: val("rw-dest"),
+      destCustom: val("rw-dest-custom"),
+      op: val("rw-op") || "Adriana",
+      lines: []
+    };
+    if (doc.getElementById("rw-cust")) d.cust = val("rw-cust");
+    else d.cust = prev.cust || "";
+    if (doc.getElementById("rw-ship")) { d.ship = val("rw-ship"); d.addr = val("rw-addr"); }
+    else { d.ship = prev.ship || ""; d.addr = prev.addr || ""; }
+    Array.prototype.forEach.call(doc.querySelectorAll("#rw-lines .rw-line"), function (row) {
+      var sku = row.querySelector(".rw-sku");
+      var qty = row.querySelector(".rw-qty");
+      d.lines.push({ sku: sku ? String(sku.value || "") : "", qty: qty ? String(qty.value || "") : "" });
+    });
+    if (!d.lines.length) d.lines.push({ sku: "", qty: "" });
+    return d;
+  }
+  function rememberLog() {
+    if (freshLog || pinDraft) return;
+    var d = readDraftFromDom();
+    if (d) logDraft = d;
+  }
+  function takeLogDraft() {
+    if (freshLog) {
+      freshLog = false;
+      pinDraft = false;
+      logDraft = null;
+      return blankDraft();
+    }
+    if (!pinDraft) rememberLog();
+    pinDraft = false;
+    return logDraft || blankDraft();
+  }
+  function dropLogged(loggedMap) {
+    rememberLog();
+    if (!logDraft) logDraft = blankDraft();
+    logDraft.lines = (logDraft.lines || []).filter(function (_line, i) { return !loggedMap[i]; });
+    if (!logDraft.lines.length) logDraft.lines.push({ sku: "", qty: "" });
+    pinDraft = true;
+  }
+  function lineHtml(line) {
+    line = line || { sku: "", qty: "" };
     return '<div class="row rw-line" style="gap:8px;align-items:flex-end;margin-bottom:6px">' +
-      '<div style="flex:3;min-width:200px"><label>Item</label><input class="rw-sku" list="rw-skus" autocomplete="off" placeholder="Flavor, SKU, or master case"></div>' +
-      '<div style="flex:0 0 90px"><label>Qty</label><input class="rw-qty" type="number" min="0" placeholder="0"></div>' +
+      '<div style="flex:3;min-width:200px"><label>Item</label><input class="rw-sku" list="rw-skus" autocomplete="off" placeholder="Flavor, SKU, or master case" value="' + esc(line.sku || "") + '"></div>' +
+      '<div style="flex:0 0 90px"><label>Qty</label><input class="rw-qty" type="number" min="0" placeholder="0" value="' + esc(line.qty || "") + '"></div>' +
       '<div style="flex:0 0 auto"><button type="button" class="ghost sm danger" data-rw="del-line">&#10005;</button></div></div>';
   }
   function opt(list, cur, labels) {
@@ -436,6 +504,9 @@
   }
   function view() {
     probe();
+    rememberLog();
+    rememberEdit();
+    rememberQueue();
     var D = db();
     var split = bagSplit();
     var open = rows().filter(isOpenRow);
@@ -471,65 +542,90 @@
       hist + clean + "</div>";
   }
   function logCard(reasons) {
+    var d = takeLogDraft();
+    var destOpt = function (v, label) {
+      return '<option value="' + esc(v) + '"' + (v === d.dest ? " selected" : "") + ">" + esc(label) + "</option>";
+    };
     return '<div class="card"><h2 class="sub2">' + esc(tx("log")) + "</h2>" +
-      dispButtons("rw-disp", "Hold") +
+      dispButtons("rw-disp", d.disp || "Hold") +
       '<p class="hint">' + esc(tx("dispHelp")) + "</p>" +
       '<div class="row" style="gap:8px;margin-bottom:8px">' +
       '<button type="button" class="' + (channel === "major" ? "primary" : "ghost") + ' sm" data-rw="channel" data-val="major">Major</button>' +
       '<button type="button" class="' + (channel === "ecom" ? "primary" : "ghost") + ' sm" data-rw="channel" data-val="ecom">E-com</button></div>' +
       (channel === "ecom"
-        ? '<div class="row"><div><label>Shipment</label><input id="rw-ship" autocomplete="off"></div><div><label>Address</label><input id="rw-addr" autocomplete="off"></div></div>'
-        : '<div class="row"><div><label>Customer</label><input id="rw-cust" autocomplete="off" placeholder="Target, KeHE"></div></div>') +
-      '<div class="row"><div><label>Order / RMA</label><input id="rw-order" autocomplete="off"></div>' +
-      '<div><label>Tracking</label><input id="rw-track" autocomplete="off"></div>' +
-      '<div><label>Date</label><input id="rw-date" type="date" value="' + today() + '"></div></div>' +
-      '<div class="row"><div><label>Reason</label><select id="rw-reason">' + reasons.map(function (r) { return "<option>" + esc(r) + "</option>"; }).join("") + "</select></div>" +
-      '<div><label>' + esc(tx("condition")) + '</label><select id="rw-cond"><option value=""></option>' + CONDITIONS.map(function (c) { return "<option>" + esc(c) + "</option>"; }).join("") + "</select></div></div>" +
-      '<div class="row"><div><label>' + esc(tx("notes")) + '</label><input id="rw-notes" autocomplete="off" placeholder="Required for Other"></div>' +
+        ? '<div class="row"><div><label>Shipment</label><input id="rw-ship" autocomplete="off" value="' + esc(d.ship || "") + '"></div><div><label>Address</label><input id="rw-addr" autocomplete="off" value="' + esc(d.addr || "") + '"></div></div>'
+        : '<div class="row"><div><label>Customer</label><input id="rw-cust" autocomplete="off" placeholder="Target, KeHE" value="' + esc(d.cust || "") + '"></div></div>') +
+      '<div class="row"><div><label>Order / RMA</label><input id="rw-order" autocomplete="off" value="' + esc(d.order || "") + '"></div>' +
+      '<div><label>Tracking</label><input id="rw-track" autocomplete="off" value="' + esc(d.track || "") + '"></div>' +
+      '<div><label>Date</label><input id="rw-date" type="date" value="' + esc(d.date || today()) + '"></div></div>' +
+      '<div class="row"><div><label>Reason</label><select id="rw-reason">' + reasons.map(function (r) {
+        return '<option' + (r === d.reason ? " selected" : "") + ">" + esc(r) + "</option>";
+      }).join("") + "</select></div>" +
+      '<div><label>' + esc(tx("condition")) + '</label><select id="rw-cond"><option value=""></option>' + CONDITIONS.map(function (c) {
+        return '<option' + (c === d.cond ? " selected" : "") + ">" + esc(c) + "</option>";
+      }).join("") + "</select></div></div>" +
+      '<div class="row"><div><label>' + esc(tx("notes")) + '</label><input id="rw-notes" autocomplete="off" placeholder="Required for Other" value="' + esc(d.notes || "") + '"></div>' +
       '<div><label>' + esc(tx("dest")) + ' (Other)</label><select id="rw-dest">' +
-      '<option value="">' + esc(tx("destNone")) + "</option>" +
-      '<option value="RECEIVING">RECEIVING (sellable)</option>' +
-      '<option value="QUARANTINE">QUARANTINE (held)</option>' +
-      '<option value="QA-HOLD">QA-HOLD (held)</option>' +
-      '<option value="RETURNS-HOLD">RETURNS-HOLD (held)</option></select></div>' +
-      '<div><label>Other location</label><input id="rw-dest-custom" autocomplete="off" placeholder="Only if not listed"></div></div>' +
+      destOpt("", tx("destNone")) +
+      destOpt("RECEIVING", "RECEIVING (sellable)") +
+      destOpt("QUARANTINE", "QUARANTINE (held)") +
+      destOpt("QA-HOLD", "QA-HOLD (held)") +
+      destOpt("RETURNS-HOLD", "RETURNS-HOLD (held)") + "</select></div>" +
+      '<div><label>Other location</label><input id="rw-dest-custom" autocomplete="off" placeholder="Only if not listed" value="' + esc(d.destCustom || "") + '"></div></div>' +
       '<h3 class="sub2" style="margin:14px 0 6px">Items</h3>' +
       '<datalist id="rw-skus">' + skuOptions() + "</datalist>" +
-      '<div id="rw-lines">' + lineHtml() + "</div>" +
+      '<div id="rw-lines">' + (d.lines || [{ sku: "", qty: "" }]).map(lineHtml).join("") + "</div>" +
       '<button type="button" class="ghost sm" data-rw="add-line">Add item</button>' +
       '<div style="margin-top:10px"><label>Operator</label><select id="rw-op">' + OPS.map(function (n) {
-        return '<option' + (n === "Adriana" ? " selected" : "") + ">" + esc(n) + "</option>";
+        return '<option' + (n === (d.op || "Adriana") ? " selected" : "") + ">" + esc(n) + "</option>";
       }).join("") + "</select></div>" +
       '<button type="button" class="primary" data-rw="save"' + (schemaOk === false || busy ? " disabled" : "") + ">" + esc(tx("save")) + "</button></div>";
   }
   function editCard(id) {
     var row = rows().filter(function (r) { return String(r.id) === String(id); })[0];
     if (!row) { editId = ""; return ""; }
-    var disp = canonDisp(row.disposition) || (isOpenRow(row) ? "Hold" : "Release");
+    var held = editDraft && String(editDraft.id) === String(id) ? editDraft : null;
+    var disp = held ? held.disp : (canonDisp(row.disposition) || (isOpenRow(row) ? "Hold" : "Release"));
+    var qty = held ? held.qty : row.qty;
+    var cond = held ? held.cond : (row.condition || "");
+    var notes = held ? held.notes : (row.notes || "");
+    var dest = held ? held.dest : "";
+    var destOpt = function (v, label) {
+      return '<option value="' + esc(v) + '"' + (v === dest ? " selected" : "") + ">" + esc(label) + "</option>";
+    };
     return '<div class="card"><h2 class="sub2">Edit return</h2><p class="hint">Saving reverses the stock move this row recorded, then applies the new disposition. Other locations are not touched.</p>' +
       "<p><b>" + esc(row.product || row.item_code || "") + "</b> x" + fmt(row.qty) + "</p>" +
       dispButtons("rw-edit-disp", disp) +
-      '<div class="row"><div><label>Qty</label><input id="rw-edit-qty" type="number" min="0" value="' + esc(row.qty) + '"></div>' +
+      '<div class="row"><div><label>Qty</label><input id="rw-edit-qty" type="number" min="0" value="' + esc(qty) + '"></div>' +
       '<div><label>' + esc(tx("condition")) + '</label><select id="rw-edit-cond"><option value=""></option>' + CONDITIONS.map(function (c) {
-        return '<option' + (c === row.condition ? " selected" : "") + ">" + esc(c) + "</option>";
+        return '<option' + (c === cond ? " selected" : "") + ">" + esc(c) + "</option>";
       }).join("") + "</select></div></div>" +
-      '<div class="row"><div><label>' + esc(tx("notes")) + '</label><input id="rw-edit-notes" value="' + esc(row.notes || "") + '"></div>' +
-      '<div><label>' + esc(tx("dest")) + ' (Other)</label><select id="rw-edit-dest"><option value="">' + esc(tx("destNone")) + '</option><option value="RECEIVING">RECEIVING (sellable)</option><option value="QUARANTINE">QUARANTINE (held)</option><option value="QA-HOLD">QA-HOLD (held)</option><option value="RETURNS-HOLD">RETURNS-HOLD (held)</option></select></div></div>' +
+      '<div class="row"><div><label>' + esc(tx("notes")) + '</label><input id="rw-edit-notes" value="' + esc(notes) + '"></div>' +
+      '<div><label>' + esc(tx("dest")) + ' (Other)</label><select id="rw-edit-dest">' +
+      destOpt("", tx("destNone")) + destOpt("RECEIVING", "RECEIVING (sellable)") + destOpt("QUARANTINE", "QUARANTINE (held)") + destOpt("QA-HOLD", "QA-HOLD (held)") + destOpt("RETURNS-HOLD", "RETURNS-HOLD (held)") + "</select></div></div>" +
       '<button type="button" class="primary" data-rw="edit-save">Save edit</button> ' +
       '<button type="button" class="ghost" data-rw="edit-cancel">Cancel</button></div>';
   }
   function openTable(open) {
     var body = open.map(function (r) {
       var id = esc(r.id);
+      var held = queueDraft[String(r.id)];
+      var qty = held ? held.qty : (r.qty_hold || r.qty);
+      var cond = held ? held.cond : (r.condition || "");
+      var notes = held ? held.notes : (r.notes || "");
+      var dest = held ? held.dest : "";
+      var destOpt = function (v) {
+        return '<option value="' + esc(v) + '"' + (v === dest ? " selected" : "") + ">" + esc(v || tx("destNone")) + "</option>";
+      };
       return "<tr><td class=\"sm\">" + esc(String(r.return_date || r.created_at || "").slice(0, 10)) + "</td>" +
         "<td>" + esc(r.product || r.item_code || "") + "<div class=\"muted sm\">" + esc(r.condition || "") + "</div></td>" +
         "<td class=\"right\"><b>" + fmt(r.qty_hold || r.qty) + "</b></td>" +
-        "<td><input data-rw-qty=\"" + id + "\" type=\"number\" min=\"0\" value=\"" + esc(r.qty_hold || r.qty) + "\" style=\"max-width:90px\"></td>" +
+        "<td><input data-rw-qty=\"" + id + "\" type=\"number\" min=\"0\" value=\"" + esc(qty) + "\" style=\"max-width:90px\"></td>" +
         "<td><select data-rw-cond=\"" + id + "\"><option value=\"\"></option>" + CONDITIONS.map(function (c) {
-          return '<option' + (c === r.condition ? " selected" : "") + ">" + esc(c) + "</option>";
+          return '<option' + (c === cond ? " selected" : "") + ">" + esc(c) + "</option>";
         }).join("") + "</select></td>" +
-        "<td><input data-rw-notes=\"" + id + "\" value=\"" + esc(r.notes || "") + "\" placeholder=\"Notes\"></td>" +
-        "<td><select data-rw-dest=\"" + id + "\"><option value=\"\">" + esc(tx("destNone")) + "</option><option value=\"RECEIVING\">RECEIVING</option><option value=\"QUARANTINE\">QUARANTINE</option><option value=\"QA-HOLD\">QA-HOLD</option></select></td>" +
+        "<td><input data-rw-notes=\"" + id + "\" value=\"" + esc(notes) + "\" placeholder=\"Notes\"></td>" +
+        "<td><select data-rw-dest=\"" + id + "\">" + destOpt("") + destOpt("RECEIVING") + destOpt("QUARANTINE") + destOpt("QA-HOLD") + "</select></td>" +
         "<td><div class=\"rw-shift\"><span class=\"fc-chip fc-partial rw-held\">" + esc(tx("held")) + "</span>" +
         "<button type=\"button\" class=\"primary sm\" data-rw=\"shift\" data-how=\"Release\" data-id=\"" + id + "\">" + esc(tx("release")) + "</button>" +
         "<button type=\"button\" class=\"ghost sm\" data-rw=\"shift\" data-how=\"Scrap\" data-id=\"" + id + "\">" + esc(tx("scrap")) + "</button>" +
@@ -587,19 +683,61 @@
     var el = root.document && root.document.getElementById(id);
     return el ? String(el.value || "").trim() : "";
   }
+  function rawVal(id) {
+    var el = root.document && root.document.getElementById(id);
+    return el ? String(el.value || "") : "";
+  }
+  function rememberEdit() {
+    var doc = root.document;
+    if (!doc || !doc.getElementById("rw-edit-qty") || !editId) return;
+    editDraft = {
+      id: editId,
+      qty: rawVal("rw-edit-qty"),
+      disp: val("rw-edit-disp") || "Hold",
+      cond: val("rw-edit-cond"),
+      notes: rawVal("rw-edit-notes"),
+      dest: val("rw-edit-dest")
+    };
+  }
+  function rememberQueue() {
+    var doc = root.document;
+    if (!doc || !doc.querySelectorAll) return;
+    Array.prototype.forEach.call(doc.querySelectorAll("[data-rw-qty]"), function (el) {
+      var id = el.getAttribute("data-rw-qty");
+      if (!id || queuePin[id]) return;
+      var cond = doc.querySelector('[data-rw-cond="' + id + '"]');
+      var notes = doc.querySelector('[data-rw-notes="' + id + '"]');
+      var dest = doc.querySelector('[data-rw-dest="' + id + '"]');
+      queueDraft[id] = {
+        qty: el.value,
+        cond: cond ? cond.value : "",
+        notes: notes ? notes.value : "",
+        dest: dest ? dest.value : ""
+      };
+    });
+    Object.keys(queuePin).forEach(function (id) {
+      delete queuePin[id];
+      delete queueDraft[id];
+    });
+  }
   function opName() { return val("rw-op") || "Adriana"; }
   async function unlock() {
     if (typeof root.SMK_UNLOCK === "function") return root.SMK_UNLOCK();
     return true;
   }
-  function readLines() {
+  function readAllLines() {
     var doc = root.document;
     if (!doc) return [];
     return Array.prototype.slice.call(doc.querySelectorAll("#rw-lines .rw-line")).map(function (r) {
       var sku = r.querySelector(".rw-sku");
       var qty = r.querySelector(".rw-qty");
-      return { sku: parseSku(sku && sku.value), qty: parseFloat(qty && qty.value) };
-    }).filter(function (l) { return l.sku && l.qty > 0; });
+      var rawSku = sku ? String(sku.value || "") : "";
+      var rawQty = qty ? String(qty.value || "") : "";
+      return { rawSku: rawSku, rawQty: rawQty, sku: parseSku(rawSku), qty: parseFloat(rawQty) };
+    });
+  }
+  function readLines() {
+    return readAllLines().filter(function (l) { return l.sku && l.qty > 0; });
   }
   function dupKey(rec) {
     var D = db();
@@ -685,11 +823,16 @@
     else hdr.customer = val("rw-cust");
     busy = true;
     banner = "";
+    rememberLog();
+    var all = readAllLines();
+    var loggedMap = {};
     var logged = 0;
+    var skipped = false;
     var untracked = 0;
     try {
-      for (var i = 0; i < lines.length; i++) {
-        var hit = targetsFor(lines[i].sku, lines[i].qty, D);
+      for (var i = 0; i < all.length; i++) {
+        if (!all[i].sku || !(all[i].qty > 0)) continue;
+        var hit = targetsFor(all[i].sku, all[i].qty, D);
         var plan = planAdds(hit.parts, disp, dest);
         if (plan.error === "returns") throw new Error("RETURNS is not a destination.");
         if ((disp === "Hold" || disp === "Release" || (disp === "Other" && dest)) && !hit.tracked) untracked++;
@@ -698,11 +841,11 @@
           await applyAdds(adds, op, { disposition: disp, reason: hdr.reason, channel: channel, rma: hdr.order_ref });
         }
         var sum = summaryOf(adds);
-        var buck = buckets(lines[i].qty, disp);
+        var buck = buckets(all[i].qty, disp);
         var now = new Date().toISOString();
         var rec = Object.assign({}, hdr, sum, buck, {
           product: hit.product, item_code: hit.item_code, is_kit: hit.is_kit, kit_sku: hit.kit_sku,
-          qty: lines[i].qty, disposition: disp, restocked: putsSellable(adds),
+          qty: all[i].qty, disposition: disp, restocked: putsSellable(adds),
           inspected_at: now, disposed_at: buck.status === "held" ? null : now
         });
         var res = await D.addReturn(rec, op, false);
@@ -710,25 +853,38 @@
           var again = root.confirm ? root.confirm((hit.product || hit.item_code) + "\n\nThis order, item, and date is already logged. Log it again?") : false;
           if (!again) {
             if (adds.length) await reverseForDelete(adds, op);
+            skipped = true;
             continue;
           }
           res = await D.addReturn(rec, op, true);
         }
         if (!res || !res.ok) {
           if (adds.length) await reverseForDelete(adds, op);
+          skipped = true;
           continue;
         }
+        loggedMap[i] = true;
         logged++;
       }
     } catch (e) {
       busy = false;
       banner = (e && e.message) ? e.message : "Save failed";
+      dropLogged(loggedMap);
       render();
       return;
     }
     busy = false;
     var msg = disp === "Hold" ? tx("doneHold") : disp === "Release" ? tx("doneRelease") : disp === "Scrap" ? tx("doneScrap") : (dest ? tx("doneOtherStock") : tx("doneOther"));
     if (untracked) msg += " " + tx("noItem");
+    if (skipped) {
+      dropLogged(loggedMap);
+      toast(logged ? (logged + " logged. " + msg + " The lines that were not logged are still on the form.") : "Nothing was logged. The form is unchanged.");
+      render();
+      return;
+    }
+    freshLog = true;
+    logDraft = null;
+    pinDraft = false;
     toast(logged + " logged. " + msg);
     banner = "";
     render();
@@ -813,6 +969,8 @@
     }
     await D.updateReturn(id, patch, op);
     busy = false;
+    queuePin[String(id)] = true;
+    delete queueDraft[String(id)];
     toast(leftHold > 0 ? (fmt(take) + " updated. " + fmt(leftHold) + " still held.") : (howDisp === "Release" ? tx("doneRelease") : howDisp === "Scrap" ? tx("doneScrap") : tx("doneOther")));
     render();
   }
@@ -863,6 +1021,7 @@
     }), op);
     busy = false;
     editId = "";
+    editDraft = null;
     toast("Updated. " + (disp === "Hold" ? tx("doneHold") : disp === "Release" ? tx("doneRelease") : disp === "Scrap" ? tx("doneScrap") : tx("doneOther")));
     render();
   }
@@ -912,7 +1071,12 @@
     var t = e.target && e.target.closest ? e.target.closest("[data-rw]") : null;
     if (!t || !root.document || !root.document.getElementById("rw-root")) return;
     var act = t.getAttribute("data-rw");
-    if (act === "channel") { channel = t.getAttribute("data-val") === "ecom" ? "ecom" : "major"; render(); return; }
+    if (act === "channel") {
+      rememberLog();
+      channel = t.getAttribute("data-val") === "ecom" ? "ecom" : "major";
+      render();
+      return;
+    }
     if (act === "pick-disp") {
       var sel = root.document.getElementById(t.getAttribute("data-for") || "");
       if (sel) sel.value = t.getAttribute("data-val") || "";
@@ -923,8 +1087,11 @@
       return;
     }
     if (act === "add-line") {
+      rememberLog();
+      if (!logDraft) logDraft = blankDraft();
+      logDraft.lines.push({ sku: "", qty: "" });
       var box = root.document.getElementById("rw-lines");
-      if (box) box.insertAdjacentHTML("beforeend", lineHtml());
+      if (box) box.insertAdjacentHTML("beforeend", lineHtml({ sku: "", qty: "" }));
       return;
     }
     if (act === "del-line") {
@@ -937,12 +1104,13 @@
         if (s) s.value = "";
         if (q) q.value = "";
       } else row.remove();
+      rememberLog();
       return;
     }
     if (act === "save") { saveNew(); return; }
     if (act === "shift") { shiftRow(t.getAttribute("data-id"), t.getAttribute("data-how")); return; }
-    if (act === "edit") { editId = t.getAttribute("data-id") || ""; render(); return; }
-    if (act === "edit-cancel") { editId = ""; render(); return; }
+    if (act === "edit") { rememberLog(); editDraft = null; editId = t.getAttribute("data-id") || ""; render(); return; }
+    if (act === "edit-cancel") { editId = ""; editDraft = null; render(); return; }
     if (act === "edit-save") { saveEdit(); return; }
     if (act === "delete") { removeRow(t.getAttribute("data-id")); return; }
     if (act === "cleanup") { showCleanup = !showCleanup; render(); }

@@ -19,9 +19,9 @@ var html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 var sw = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
 assert(wfSrc.indexOf("\u2014") < 0, "em dash in returns-workflow.js");
-assert(html.indexOf('src="returns-workflow.js?b=4"') >= 0, "script tag");
+assert(html.indexOf('src="returns-workflow.js?b=5"') >= 0, "script tag");
 assert(html.indexOf("app.js?b=") < html.indexOf("returns-workflow.js?b="), "loads after app");
-assert(sw.indexOf('const CACHE = "smackin-inv-v335"') >= 0 && sw.indexOf("./returns-workflow.js") >= 0, "cache");
+assert(sw.indexOf('const CACHE = "smackin-inv-v336"') >= 0 && sw.indexOf("./returns-workflow.js") >= 0, "cache");
 assert(appSrc.indexOf("/^B4-(L01|L02|L04)$/i") >= 0 && appSrc.indexOf("/^MCS-(L01|L02|L04)$/i") >= 0, "fallback path includes cheeseburger, pizza, and honey bbq");
 assert(appSrc.indexOf("RETURNS_WF.view") >= 0, "returns view delegates");
 assert(appSrc.indexOf('items:["returns","dash"') >= 0, "inventory nav owns returns");
@@ -163,8 +163,193 @@ assert(DB.adjustTargetLocation([
 assert(DB.isHoldLocation("RETURNS-HOLD") && DB.isHoldLocation("QUARANTINE") && !DB.isHoldLocation("RETURNS") && !DB.isHoldLocation("RECEIVING"), "available hold set");
 assert(DB.ADJUST_SKIP_LOCATIONS.indexOf("RETURNS") >= 0 && DB.HOLD_LOCATIONS.indexOf("RETURNS") < 0, "RETURNS is skipped for counts and still on-hand");
 
-if (failed) {
-  console.error(failed + " failed");
-  process.exit(1);
+assert(appSrc.indexOf('closest("#view")') >= 0, "blur inside the view does not rebuild the form");
+assert(appSrc.indexOf('"#rw-lines"') >= 0, "returns form blocks a background rebuild");
+assert(appSrc.indexOf("entryMounted") >= 0 && appSrc.indexOf("typedEntry") >= 0, "other entry screens stay up while a button takes focus");
+assert(appSrc.indexOf("fdSkipCapture") >= 0 && appSrc.indexOf('data-fd="ecom"') >= 0, "fulfillment add-line keeps typed rows");
+assert(appSrc.indexOf("function domPoCreate") >= 0 && appSrc.indexOf("function domNonPo") >= 0, "purchasing forms reread what was typed");
+var poSrc = fs.readFileSync(path.join(root, "po-lines.js"), "utf8");
+assert(poSrc.indexOf("function domLineEdits") >= 0, "saved PO lines keep unsaved edits across a rebuild");
+assert(wfSrc.indexOf("freshLog = true") >= 0, "a full save can clear the returns form");
+assert(wfSrc.indexOf("Nothing was logged. The form is unchanged.") >= 0, "a cancelled duplicate does not clear the form");
+assert(wfSrc.indexOf("\u2014") < 0, "em dash still absent");
+
+function makeReturnsDom(lines, fields) {
+  var listeners = [];
+  var box = {
+    insertAdjacentHTML: function () { lines.push({ sku: "", qty: "" }); }
+  };
+  function lineEl(line) {
+    return {
+      querySelector: function (sel) {
+        if (sel === ".rw-sku") return { value: line.sku };
+        if (sel === ".rw-qty") return { value: line.qty };
+        return null;
+      }
+    };
+  }
+  var doc = {
+    getElementById: function (id) {
+      if (id === "rw-lines") return box;
+      if (id === "rw-root") return { id: "rw-root" };
+      if (Object.prototype.hasOwnProperty.call(fields, id)) return fields[id];
+      return null;
+    },
+    querySelectorAll: function (sel) {
+      if (sel === "#rw-lines .rw-line") return lines.map(lineEl);
+      return [];
+    },
+    querySelector: function () { return null; },
+    addEventListener: function (type, fn) { if (type === "click") listeners.push(fn); }
+  };
+  doc.click = function (act, val) {
+    var btn = {
+      getAttribute: function (n) {
+        if (n === "data-rw") return act;
+        if (n === "data-val") return val || "";
+        return "";
+      },
+      closest: function (sel) { return sel === "[data-rw]" ? btn : null; },
+      parentNode: { querySelectorAll: function () { return []; } }
+    };
+    listeners.forEach(function (fn) { fn({ target: btn }); });
+  };
+  return doc;
 }
-console.log("ok returns workflow");
+
+function bootReturns(doc, db, confirm) {
+  var host = {
+    document: doc,
+    DB: db,
+    confirm: confirm || function () { return false; },
+    SMACKIN_CONFIG: {}
+  };
+  host.window = host;
+  var html = "";
+  host.UI_go = function () { html = host.RETURNS_WF.view(); };
+  vm.createContext(host);
+  vm.runInContext(wfSrc, host);
+  return {
+    host: host,
+    html: function () { return html; },
+    view: function () { html = host.RETURNS_WF.view(); return html; }
+  };
+}
+
+function field(v) { return { value: v }; }
+
+function draftDb(addReturn) {
+  var stockWrites = 0;
+  return {
+    db: {
+      mode: "local",
+      items: function () { return [
+        { id: "BAG4-L02", code: "B4-L02", category: "bag4", flavor: "Deep Dish Pizza", name: "Bags 4oz - Deep Dish Pizza" },
+        { id: "BAG4-L04", code: "B4-L04", category: "bag4", flavor: "Honey BBQ (A-Rod)", name: "Bags 4oz - Honey BBQ (A-Rod)" }
+      ]; },
+      returnsLog: function () { return []; },
+      stock: function () { return []; },
+      onHand: function () { return 0; },
+      heldOnHand: function () { return 0; },
+      atLoc: function () { return 0; },
+      availableOnHand: function () { return 0; },
+      itemByCode: function (code) {
+        if (code === "B4-L02" || code === "BAG4-L02") return { id: "BAG4-L02", code: "B4-L02", name: "Bags 4oz - Deep Dish Pizza" };
+        if (code === "B4-L04" || code === "BAG4-L04") return { id: "BAG4-L04", code: "B4-L04", name: "Bags 4oz - Honey BBQ (A-Rod)" };
+        return null;
+      },
+      addReturn: addReturn,
+      returnStock: function () { stockWrites++; return Promise.resolve(); },
+      pullStock: function () { stockWrites++; return Promise.resolve({ taken: 0, short: 0 }); }
+    },
+    writes: function () { return stockWrites; }
+  };
+}
+
+function filled(lines) {
+  return {
+    "rw-disp": field("Hold"),
+    "rw-cust": field("KeHE Denver"),
+    "rw-order": field("RMA-4419"),
+    "rw-track": field("1Z999"),
+    "rw-date": field("2026-12-04"),
+    "rw-reason": field("Damaged"),
+    "rw-cond": field("Damaged"),
+    "rw-notes": field("torn case"),
+    "rw-dest": field(""),
+    "rw-dest-custom": field(""),
+    "rw-op": field("Adriana")
+  };
+}
+
+var lines = [
+  { sku: "Master Case (Standard) - Deep Dish Pizza (ITEM:MCS-L02)", qty: "2" },
+  { sku: "Master Case (Standard) - Honey BBQ (A-Rod) (ITEM:MCS-L04)", qty: "1" }
+];
+var pack = draftDb(function () { return Promise.resolve({ ok: true, id: "x" }); });
+var doc = makeReturnsDom(lines, filled());
+var live = bootReturns(doc, pack.db);
+var first = live.view();
+assert(first.indexOf("KeHE Denver") >= 0 && first.indexOf("RMA-4419") >= 0 && first.indexOf("torn case") >= 0, "header survives the first paint");
+assert(first.indexOf("ITEM:MCS-L02") >= 0 && first.indexOf("ITEM:MCS-L04") >= 0, "both item lines survive the first paint");
+assert((first.match(/class="rw-sku"/g) || []).length === 2, "two item rows");
+doc.click("add-line");
+assert(lines.length === 3 && lines[2].sku === "" && lines[2].qty === "", "Add item appends a blank line in place");
+var again = live.view();
+assert((again.match(/class="rw-sku"/g) || []).length === 3, "background render keeps the new line");
+assert(again.indexOf("KeHE Denver") >= 0 && again.indexOf("RMA-4419") >= 0 && again.indexOf("1Z999") >= 0, "background render keeps the header");
+assert(again.indexOf("ITEM:MCS-L02") >= 0 && again.indexOf("ITEM:MCS-L04") >= 0 && again.indexOf("torn case") >= 0, "background render keeps both items");
+doc.click("channel", "ecom");
+var ecom = live.html();
+assert(ecom.indexOf('id="rw-ship"') >= 0 && ecom.indexOf("RMA-4419") >= 0 && ecom.indexOf("ITEM:MCS-L02") >= 0, "channel switch keeps the order and the items");
+doc.click("channel", "major");
+var major = live.html();
+assert(major.indexOf("KeHE Denver") >= 0 && major.indexOf("ITEM:MCS-L04") >= 0, "switching back restores the customer");
+
+function later(fn) { setTimeout(fn, 0); }
+
+var dupLines = [{ sku: "Master Case (Standard) - Deep Dish Pizza (ITEM:MCS-L02)", qty: "2" }];
+var dupCalls = 0;
+var dupFields = filled();
+dupFields["rw-disp"] = field("Scrap");
+var dupPack = draftDb(function () { dupCalls++; return Promise.resolve({ dup: true }); });
+var dupDoc = makeReturnsDom(dupLines, dupFields);
+var dupLive = bootReturns(dupDoc, dupPack.db, function () { return false; });
+dupLive.view();
+dupDoc.click("save");
+later(function () {
+  var kept = dupLive.html();
+  assert(dupCalls === 1, "cancelled duplicate asks once");
+  assert(dupPack.writes() === 0, "cancelled duplicate does not write stock");
+  assert(kept.indexOf("KeHE Denver") >= 0 && kept.indexOf("ITEM:MCS-L02") >= 0 && kept.indexOf("RMA-4419") >= 0, "cancelled duplicate leaves the form");
+
+  var okCalls = 0;
+  var okPack = draftDb(function (rec) {
+    okCalls++;
+    assert(rec.disposition === "Scrap" && rec.customer === "KeHE Denver", "save sends the typed header");
+    return Promise.resolve({ ok: true, id: "saved-" + okCalls });
+  });
+  var okLines = [
+    { sku: "Master Case (Standard) - Deep Dish Pizza (ITEM:MCS-L02)", qty: "2" },
+    { sku: "Master Case (Standard) - Honey BBQ (A-Rod) (ITEM:MCS-L04)", qty: "1" }
+  ];
+  var okFields = filled();
+  okFields["rw-disp"] = field("Scrap");
+  var okDoc = makeReturnsDom(okLines, okFields);
+  var okLive = bootReturns(okDoc, okPack.db);
+  okLive.view();
+  okDoc.click("save");
+  later(function () {
+    var cleared = okLive.html();
+    assert(okCalls === 2, "both lines save");
+    assert(okPack.writes() === 0, "scrap save does not move stock");
+    assert(cleared.indexOf("KeHE Denver") < 0 && cleared.indexOf("RMA-4419") < 0, "a full save clears the header");
+    assert(cleared.indexOf('placeholder="Flavor, SKU, or master case" value="Master Case') < 0, "a full save clears the item lines");
+    assert((cleared.match(/class="rw-sku"/g) || []).length === 1, "a full save leaves one blank line");
+    if (failed) {
+      console.error(failed + " failed");
+      process.exit(1);
+    }
+    console.log("ok returns workflow");
+  });
+});
