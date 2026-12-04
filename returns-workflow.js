@@ -246,22 +246,23 @@
     return "";
   }
   // Standard master case: 6 cases x 12 packs = 72 of the 4oz bag. Virtual unit, not an items row.
-  // Core flavors are B4-S##. Pizza and Honey BBQ use the same case:
-  // Deep Dish Pizza is B4-L02 (the sheet label "L20 - PIZZA" is not item B4-L20).
+  // Core flavors are B4-S##. Cheeseburger, Pizza, and Honey BBQ use the same case:
+  // Cheeseburger is B4-L01. Deep Dish Pizza is B4-L02 (the sheet label "L20 - PIZZA" is not item B4-L20).
   // Honey BBQ (A-Rod) is B4-L04. Other limited bags stay off this list.
+  // Target sleeve rows, including SLV-CHZ, stay on the mastercase list.
   function isStdMasterBag(code) {
     code = String(code || "");
-    return /^B4-S\d{2}$/i.test(code) || /^B4-(L02|L04)$/i.test(code);
+    return /^B4-S\d{2}$/i.test(code) || /^B4-(L01|L02|L04)$/i.test(code);
   }
   function isStdMasterCode(code) {
     code = String(code || "");
-    return /^MCS-S\d{1,2}$/i.test(code) || /^MCS-(L02|L04)$/i.test(code);
+    return /^MCS-S\d{1,2}$/i.test(code) || /^MCS-(L01|L02|L04)$/i.test(code);
   }
   function masterCaseBag(code) {
     code = String(code || "");
     var m = code.match(/^MCS-S0?(\d{1,2})$/i);
     if (m) return "B4-S" + ("0" + m[1]).slice(-2);
-    m = code.match(/^MCS-(L02|L04)$/i);
+    m = code.match(/^MCS-(L01|L02|L04)$/i);
     if (m) return "B4-" + m[1].toUpperCase();
     m = code.match(/^SLV-S0?(\d{1,2})$/i);
     if (m) return "B15-S" + ("0" + m[1]).slice(-2);
@@ -269,7 +270,7 @@
   }
   function masterCasePacks(code) {
     code = String(code || "");
-    if (/^MCS-S/i.test(code) || /^MCS-(L02|L04)$/i.test(code)) return 72;
+    if (/^MCS-S/i.test(code) || /^MCS-(L01|L02|L04)$/i.test(code)) return 72;
     return 1;
   }
   function parseSku(val) {
