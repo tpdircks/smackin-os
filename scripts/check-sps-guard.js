@@ -198,8 +198,8 @@ var batch = [
   // ---- static checks ----
   var html = read("index.html");
   eq(html.indexOf('src="sps-map.js?b=9"') > 0 && html.indexOf('src="demand.js?b=8"') > 0 && html.indexOf('src="make-plan.js?b=7"') > 0 && html.indexOf('src="db.js?b=112"') > 0 && html.indexOf('src="data-health.js?b=19"') > 0 && html.indexOf('src="demand-wos.js?b=3"') > 0, "cache busts");
-  eq(html.indexOf('var EMBEDDED = "smackin-inv-v333"') > 0 && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v333"') >= 0, "EMBEDDED v333");
-  eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v333"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v333", "CACHE and build-id v333");
+  eq(html.indexOf('var EMBEDDED = "smackin-inv-v335"') > 0 && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v335"') >= 0, "EMBEDDED v335");
+  eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v335"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v335", "CACHE and build-id v335");
   eq(read("data-health.js").indexOf("Target PO before this week") > 0, "Data Health shows the Target exception");
   eq(read("supabase/migrations/20261130150000_demand_keep_complete.sql").indexOf("demand_keep_complete") > 0, "DB guard migration is in the repo");
 
