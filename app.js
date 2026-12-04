@@ -523,6 +523,7 @@
   };
   let fdDate = null;   // Daily Fulfillment: selected date (defaults to today)
   let fdDraft = null;  // Daily Fulfillment: in-progress draft { date, ecom:[{employee,labels}], amazon:[{sku,units,bagsPerUnit}], notes }
+  let fdSkipCapture = false; // A successful save reloads the day. Do not copy the old inputs back.
   // Seed packaging profiles (Adriana): per = total lbs per pallet -> auto weight = pallets x per
   const SEED_PACKS = [
     { key: "30x50", label: "30 bags x 50 lb / pallet", per: 1500 },
@@ -950,7 +951,34 @@
   function validLoc(code) { code = (code || "").trim().toUpperCase();
     return DB.allLocations().indexOf(code) >= 0 || /^[A-E]-\d{2}-L[1-4]$/.test(code); }
 
-  function setLang(l) { lang = l; ["en","es","pt"].forEach(x => { const b = $("lang-" + x); if (b) b.classList.toggle("active", l === x); }); render(); }
+  function snapshotEntryIds() {
+    const view = $("view");
+    if (!view || !view.querySelectorAll) return [];
+    const out = [];
+    view.querySelectorAll("input, textarea, select").forEach(el => {
+      if (!el.id || isFilterControl(el)) return;
+      const t = String(el.type || "").toLowerCase();
+      if (t === "button" || t === "submit" || t === "file" || t === "hidden") return;
+      out.push({ id: el.id, type: t, value: el.value, checked: !!el.checked });
+    });
+    return out;
+  }
+  function restoreEntryIds(snap) {
+    (snap || []).forEach(row => {
+      const el = $(row.id);
+      if (!el) return;
+      if (row.type === "checkbox" || row.type === "radio") el.checked = row.checked;
+      else el.value = row.value;
+    });
+  }
+  function setLang(l) {
+    lang = l;
+    ["en","es","pt"].forEach(x => { const b = $("lang-" + x); if (b) b.classList.toggle("active", l === x); });
+    // Language is a button outside the form. Keep whatever the user already typed.
+    const snap = snapshotEntryIds();
+    render();
+    restoreEntryIds(snap);
+  }
   function go(t) {
     if (t === "ordersretail") { orderLane = "retail"; t = "orders"; }
     else if (t === "ordersecom") { orderLane = "ecom"; t = "orders"; }
@@ -2032,20 +2060,48 @@
       '<td class="right"><span id="pl-tot-' + i + '">' + (lt ? money(lt) : "$0.00") + '</span>' + lid + '</td>' +
       '<td>' + rm + '</td>';
   }
+  function domNonPo() {
+    if (!$("np-vendor")) return null;
+    const v = id => { const el = $(id); return el ? el.value : ""; };
+    return { vendor: v("np-vendor"), amount: v("np-amount"), date: v("np-date") || new Date().toISOString().slice(0, 10), desc: v("np-desc"), by: v("np-by"), notes: v("np-notes") };
+  }
   function viewNonPo() {
     var vendors = Array.from(new Set(DB.supplierPos().map(x => x.vendor).filter(Boolean))).sort();
     var dl = '<datalist id="dl-np-vendor">' + vendors.map(v => '<option value="' + esc(v) + '"></option>').join("") + '</datalist>';
     var today = new Date().toISOString().slice(0, 10);
+    var held = domNonPo();
+    var hv = (key, fallback) => held ? (held[key] || "") : (fallback || "");
     return dl + '<div class="card"><div class="spohead"><h2>' + L("nonPoTitle") + '</h2>' +
       '<button class="ghost sm" onclick="UI.nonPoBack()">' + L("poBackList") + '</button></div>' +
       '<p class="hint">' + L("nonPoHint") + '</p>' +
-      '<div class="row"><div><label>' + L("spoVendor") + '</label><input id="np-vendor" list="dl-np-vendor" autocomplete="off"></div>' +
-      '<div><label>' + L("nonPoAmount") + '</label><input id="np-amount" type="number" min="0" step="any" inputmode="decimal"></div>' +
-      '<div><label>' + L("spoDate") + '</label><input id="np-date" type="date" value="' + today + '"></div></div>' +
-      '<div><label>' + L("nonPoDesc") + '</label><input id="np-desc" autocomplete="off"></div>' +
-      '<div class="row" style="margin-top:10px"><div><label>' + L("nonPoBy") + '</label><select id="np-by">' + PO_PREPARERS.map(n => "<option>" + n + "</option>").join("") + '</select></div>' +
-      '<div><label>' + L("spoNotes") + '</label><input id="np-notes" autocomplete="off"></div></div>' +
+      '<div class="row"><div><label>' + L("spoVendor") + '</label><input id="np-vendor" list="dl-np-vendor" autocomplete="off" value="' + esc(hv("vendor")) + '"></div>' +
+      '<div><label>' + L("nonPoAmount") + '</label><input id="np-amount" type="number" min="0" step="any" inputmode="decimal" value="' + esc(hv("amount")) + '"></div>' +
+      '<div><label>' + L("spoDate") + '</label><input id="np-date" type="date" value="' + esc(held ? held.date : today) + '"></div></div>' +
+      '<div><label>' + L("nonPoDesc") + '</label><input id="np-desc" autocomplete="off" value="' + esc(hv("desc")) + '"></div>' +
+      '<div class="row" style="margin-top:10px"><div><label>' + L("nonPoBy") + '</label><select id="np-by">' + PO_PREPARERS.map(n => '<option' + (held && held.by === n ? " selected" : "") + ">" + n + "</option>").join("") + '</select></div>' +
+      '<div><label>' + L("spoNotes") + '</label><input id="np-notes" autocomplete="off" value="' + esc(hv("notes")) + '"></div></div>' +
       '<button class="primary" onclick="UI.nonPoSave()">' + L("poSaveBtn") + '</button></div>';
+  }
+  function domPoCreate() {
+    const tb = $("po-lines");
+    if (!tb || !tb.querySelector("tr")) return null;
+    const lines = [];
+    tb.querySelectorAll("tr").forEach(tr => {
+      const g = sel => { const el = tr.querySelector(sel); return el ? el.value : ""; };
+      const lid = tr.querySelector("[id^=pl-lid-]");
+      lines.push({
+        item: g("[id^=pl-item-]"), desc: g("[id^=pl-desc-]"), ship: g("[id^=pl-ship-]"),
+        qty: g("[id^=pl-qty-]"), unit: g("[id^=pl-unit-]"), price: g("[id^=pl-price-]"),
+        _lid: lid ? lid.value : ""
+      });
+    });
+    const v = id => { const el = $(id); return el ? el.value : ""; };
+    return {
+      vendor: v("po-vendor"), po_num: v("po-num"), po_date: v("po-date"),
+      vendor_addr: v("po-vaddr"), vendor_email: v("po-vemail"), vendor_phone: v("po-vphone"),
+      ship_to: v("po-shipto"), shipping: v("po-shipping"), tax: v("po-tax"), other: v("po-other"),
+      prepared_by: v("po-by"), notes: v("po-notes"), lines: lines
+    };
   }
   function viewPoCreate() {
     const vendors = Array.from(new Set(DB.supplierPos().map(s => s.vendor).filter(Boolean))).sort();
@@ -2063,26 +2119,28 @@
       '<datalist id="dl-po-flavor">' + flavorNames.map(v => '<option value="' + esc(v) + '"></option>').join("") + '</datalist>' +
       '<datalist id="dl-po-item">' + itemCodes.map(v => '<option value="' + esc(v) + '"></option>').join("") + '</datalist>';
     // Edit mode: pre-fill every field from the existing PO so Michelle can correct and re-save.
-    const editing = poEditId ? DB.supplierPos().find(x => String(x.id) === String(poEditId)) : null;
-    const E = editing || {};
+    // A rebuild while the form is already open reads the DOM, including lines added with Add line.
+    const held = domPoCreate();
+    const editing = held ? null : (poEditId ? DB.supplierPos().find(x => String(x.id) === String(poEditId)) : null);
+    const E = held || editing || {};
     const av = x => (x == null ? "" : esc(String(x)));
-    const eLines = editing ? (window.POLINES ? POLINES.linesForForm(editing) : poLinesOf(editing)) : [];
+    const eLines = held ? held.lines : (editing ? (window.POLINES ? POLINES.linesForForm(editing) : poLinesOf(editing)) : []);
     let rows = "";
-    if (editing && eLines.length) {
+    if (eLines.length) {
       eLines.forEach((l, i) => rows += '<tr>' + poRowInner(i, l) + '</tr>');
-      rows += '<tr>' + poRowInner(eLines.length) + '</tr>';   // one spare blank row to add items
+      if (!held) rows += '<tr>' + poRowInner(eLines.length) + '</tr>';   // one spare blank row to add items
     } else {
       for (let i = 0; i < poRows; i++) rows += '<tr>' + poRowInner(i) + '</tr>';
     }
     const today = new Date().toISOString().slice(0, 10);
     const eSub = eLines.reduce((a, l) => a + (parseFloat(l.qty) || 0) * (parseFloat(l.price) || 0), 0);
     const eGrand = eSub + (parseFloat(E.shipping) || 0) + (parseFloat(E.tax) || 0) + (parseFloat(E.other) || 0);
-    const notesVal = editing ? notesClean(E.notes) : "";
-    return dl + '<div class="card"><div class="spohead"><h2>' + (editing ? L("poEditTitle") : L("poNewTitle")) + '</h2>' +
+    const notesVal = held ? (held.notes || "") : (editing ? notesClean(E.notes) : "");
+    return dl + '<div class="card"><div class="spohead"><h2>' + (poEditId ? L("poEditTitle") : L("poNewTitle")) + '</h2>' +
       '<button class="ghost sm" onclick="UI.poCreateBack()">' + L("poBackList") + '</button></div>' +
       '<div class="row"><div><label>' + L("spoVendor") + '</label><input id="po-vendor" list="dl-po-vendor" autocomplete="off" value="' + av(E.vendor) + '" onchange="UI.poVendorFill()" onblur="UI.poVendorFill()"></div>' +
       '<div><label>' + L("spoPO") + '</label><input id="po-num" autocomplete="off" value="' + av(E.po_num) + '"></div>' +
-      '<div><label>' + L("spoDate") + '</label><input id="po-date" value="' + (editing ? av(E.po_date) : today) + '"></div></div>' +
+      '<div><label>' + L("spoDate") + '</label><input id="po-date" value="' + (held || editing ? av(E.po_date) : today) + '"></div></div>' +
       '<div class="row"><div><label>' + L("poVendorAddr") + '</label><input id="po-vaddr" autocomplete="off" value="' + av(E.vendor_addr) + '"></div>' +
       '<div><label>' + L("poVendorEmail") + '</label><input id="po-vemail" autocomplete="off" value="' + av(E.vendor_email) + '"></div>' +
       '<div><label>' + L("poVendorPhone") + '</label><input id="po-vphone" autocomplete="off" value="' + av(E.vendor_phone) + '"></div></div>' +
@@ -2096,9 +2154,9 @@
       '<div><span>' + L("poTaxL") + '</span><input id="po-tax" type="number" min="0" step="any" inputmode="decimal" value="' + av(E.tax) + '" oninput="UI.poRecalc()"></div>' +
       '<div><span>' + L("poOtherL") + '</span><input id="po-other" type="number" min="0" step="any" inputmode="decimal" value="' + av(E.other) + '" oninput="UI.poRecalc()"></div>' +
       '<div class="grand"><span>' + L("poGrandL") + '</span><b id="po-grand">' + money(eGrand) + '</b></div></div>' +
-      '<div class="row" style="margin-top:10px"><div><label>' + L("poPreparedBy") + '</label><select id="po-by">' + PO_PREPARERS.map(n => '<option' + (editing && E.prepared_by === n ? ' selected' : '') + '>' + n + '</option>').join("") + '</select></div>' +
+      '<div class="row" style="margin-top:10px"><div><label>' + L("poPreparedBy") + '</label><select id="po-by">' + PO_PREPARERS.map(n => '<option' + ((held || editing) && E.prepared_by === n ? ' selected' : '') + '>' + n + '</option>').join("") + '</select></div>' +
       '<div><label>' + L("spoNotes") + '</label><input id="po-notes" autocomplete="off" value="' + av(notesVal) + '"></div></div>' +
-      '<button class="primary" onclick="UI.poCreate()">' + (editing ? L("poUpdateBtn") : L("poSaveBtn")) + '</button></div>';
+      '<button class="primary" onclick="UI.poCreate()">' + (poEditId ? L("poUpdateBtn") : L("poSaveBtn")) + '</button></div>';
   }
   function viewOrderDocs() {
     const list = DB.orderDocs().slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
@@ -3203,18 +3261,48 @@
     }
     return fdDraft;
   }
+  function syncFdDraft() {
+    if (fdSkipCapture || !$("fd-notes")) return;
+    const d = fdEnsureDraft();
+    const dateInput = document.querySelector("#view input[type=date]");
+    if (dateInput && dateInput.value && dateInput.value !== d.date) return;
+    d.notes = $("fd-notes").value;
+    const ecom = [];
+    document.querySelectorAll('#view tr[data-fd="ecom"]').forEach(tr => {
+      const emp = tr.querySelector('[data-fd-f="employee"]');
+      const labels = tr.querySelector('[data-fd-f="labels"]');
+      ecom.push({ employee: emp ? emp.value : "", labels: labels ? labels.value : "" });
+    });
+    if (ecom.length) d.ecom = ecom;
+    const amazon = [];
+    document.querySelectorAll('#view tr[data-fd="amz"]').forEach(tr => {
+      const skuSel = tr.querySelector('[data-fd-f="sku"]');
+      const skuCustom = tr.querySelector('[data-fd-f="sku-custom"]');
+      const units = tr.querySelector('[data-fd-f="units"]');
+      const bpu = tr.querySelector('[data-fd-f="bpu"]');
+      const custom = !!(skuSel && skuSel.value === "__custom__");
+      amazon.push({
+        sku: custom ? (skuCustom ? skuCustom.value : "") : (skuSel ? skuSel.value : ""),
+        units: units ? units.value : "",
+        bagsPerUnit: bpu ? bpu.value : "",
+        custom: custom
+      });
+    });
+    if (amazon.length) d.amazon = amazon;
+  }
   function viewFulfillDaily() {
+    if (!fdSkipCapture) syncFdDraft();
     const today = new Date().toISOString().slice(0, 10);
     const date = fdDate || today;
     const d = fdEnsureDraft();
     let ecomTotal = 0;
     const ecomRows = d.ecom.map((r, i) => {
       ecomTotal += Number(r.labels) || 0;
-      return '<tr><td><select onchange="UI.fdEcomSet(' + i + ',\'employee\',this.value)">' +
+      return '<tr data-fd="ecom"><td><select data-fd-f="employee" onchange="UI.fdEcomSet(' + i + ',\'employee\',this.value)">' +
         '<option value="">' + L("fdPickEmployee") + '</option>' +
         fdEmployeeOptions(r.employee) +
         '</select></td>' +
-        '<td><input type="number" min="0" step="1" inputmode="numeric" value="' + esc(r.labels) + '" onchange="UI.fdEcomSet(' + i + ',\'labels\',this.value)" style="width:110px"></td>' +
+        '<td><input data-fd-f="labels" type="number" min="0" step="1" inputmode="numeric" value="' + esc(r.labels) + '" onchange="UI.fdEcomSet(' + i + ',\'labels\',this.value)" style="width:110px"></td>' +
         '<td><button class="ghost sm danger" onclick="UI.fdEcomRemove(' + i + ')">&#10005;</button></td></tr>';
     }).join("");
     const knownSkuOpts = Object.keys(AMZ_SKU_BAGS).map(k => '<option value="' + k + '">' + k + ' - ' + esc(AMZ_SKU_LABELS[k] || '') + '</option>').join("");
@@ -3226,14 +3314,14 @@
       const bags = units * bpu;
       amzTotalUnits += units; amzTotalBags += bags;
       const selVal = r.custom ? "__custom__" : (r.sku || "");
-      return '<tr><td><select onchange="UI.fdAmzSku(' + i + ',this.value)">' +
+      return '<tr data-fd="amz"><td><select data-fd-f="sku" onchange="UI.fdAmzSku(' + i + ',this.value)">' +
         '<option value="">' + L("fdPickSku") + '</option>' + knownSkuOpts +
         '<option value="__custom__"' + (selVal === "__custom__" ? ' selected' : '') + '>' + L("fdCustomSku") + '</option>' +
         '</select>' +
-        (r.custom ? '<input value="' + esc(r.sku) + '" placeholder="' + L("fdCustomSkuPh") + '" onchange="UI.fdAmzSet(' + i + ',\'sku\',this.value)" style="margin-top:4px;width:160px;display:block">' : '') +
+        (r.custom ? '<input data-fd-f="sku-custom" value="' + esc(r.sku) + '" placeholder="' + L("fdCustomSkuPh") + '" onchange="UI.fdAmzSet(' + i + ',\'sku\',this.value)" style="margin-top:4px;width:160px;display:block">' : '') +
         '</td>' +
-        '<td><input type="number" min="0" step="1" inputmode="numeric" value="' + esc(r.units) + '" onchange="UI.fdAmzSet(' + i + ',\'units\',this.value)" style="width:100px"></td>' +
-        '<td><input type="number" min="0" step="0.1" value="' + (r.bagsPerUnit !== "" && r.bagsPerUnit != null ? esc(r.bagsPerUnit) : bpu) + '" onchange="UI.fdAmzSet(' + i + ',\'bagsPerUnit\',this.value)" style="width:90px" title="' + L("fdBagsPerUnit") + '"></td>' +
+        '<td><input data-fd-f="units" type="number" min="0" step="1" inputmode="numeric" value="' + esc(r.units) + '" onchange="UI.fdAmzSet(' + i + ',\'units\',this.value)" style="width:100px"></td>' +
+        '<td><input data-fd-f="bpu" type="number" min="0" step="0.1" value="' + (r.bagsPerUnit !== "" && r.bagsPerUnit != null ? esc(r.bagsPerUnit) : bpu) + '" onchange="UI.fdAmzSet(' + i + ',\'bagsPerUnit\',this.value)" style="width:90px" title="' + L("fdBagsPerUnit") + '"></td>' +
         '<td class="right"><b>' + fmt(bags) + '</b></td>' +
         '<td><button class="ghost sm danger" onclick="UI.fdAmzRemove(' + i + ')">&#10005;</button></td></tr>';
     }).join("");
@@ -6722,21 +6810,24 @@
     },
     async plDel(id) { const r = await DB.deleteProdPallet(id, opVal()); if (r && r.ok === false) return toast(r.msg || "error"); render(); },
     // ---- Daily Fulfillment tracker ----
-    fdSetDate(v) { fdDate = v; fdDraft = null; render(); },
-    fdEcomAddRow() { const d = fdEnsureDraft(); d.ecom.push({ employee: "", labels: "" }); render(); },
-    fdEcomSet(idx, field, val) { const d = fdEnsureDraft(); if (d.ecom[idx]) d.ecom[idx][field] = val; render(); },
-    fdEcomRemove(idx) { const d = fdEnsureDraft(); d.ecom.splice(idx, 1); if (!d.ecom.length) d.ecom.push({ employee: "", labels: "" }); render(); },
-    fdAmzAddRow() { const d = fdEnsureDraft(); d.amazon.push({ sku: "", units: "", bagsPerUnit: "", custom: false }); render(); },
+    fdSetDate(v) { fdDate = v; fdDraft = null; fdSkipCapture = true; render(); },
+    fdEcomAddRow() { syncFdDraft(); const d = fdEnsureDraft(); d.ecom.push({ employee: "", labels: "" }); fdSkipCapture = true; render(); },
+    fdEcomSet(idx, field, val) { const d = fdEnsureDraft(); if (d.ecom[idx]) d.ecom[idx][field] = val; },
+    fdEcomRemove(idx) { syncFdDraft(); const d = fdEnsureDraft(); d.ecom.splice(idx, 1); if (!d.ecom.length) d.ecom.push({ employee: "", labels: "" }); fdSkipCapture = true; render(); },
+    fdAmzAddRow() { syncFdDraft(); const d = fdEnsureDraft(); d.amazon.push({ sku: "", units: "", bagsPerUnit: "", custom: false }); fdSkipCapture = true; render(); },
     fdAmzSku(idx, val) {
+      syncFdDraft();
       const d = fdEnsureDraft(); const r = d.amazon[idx]; if (!r) return;
       if (val === "__custom__") { r.custom = true; r.sku = ""; if (!r.bagsPerUnit) r.bagsPerUnit = 1; }
       else { r.custom = false; r.sku = val; r.bagsPerUnit = AMZ_SKU_BAGS[val] !== undefined ? AMZ_SKU_BAGS[val] : 1; }
+      fdSkipCapture = true;
       render();
     },
-    fdAmzSet(idx, field, val) { const d = fdEnsureDraft(); if (d.amazon[idx]) d.amazon[idx][field] = val; render(); },
-    fdAmzRemove(idx) { const d = fdEnsureDraft(); d.amazon.splice(idx, 1); if (!d.amazon.length) d.amazon.push({ sku: "", units: "", bagsPerUnit: "", custom: false }); render(); },
+    fdAmzSet(idx, field, val) { const d = fdEnsureDraft(); if (d.amazon[idx]) d.amazon[idx][field] = val; },
+    fdAmzRemove(idx) { syncFdDraft(); const d = fdEnsureDraft(); d.amazon.splice(idx, 1); if (!d.amazon.length) d.amazon.push({ sku: "", units: "", bagsPerUnit: "", custom: false }); fdSkipCapture = true; render(); },
     fdNotesSet(val) { const d = fdEnsureDraft(); d.notes = val; },
     async fdSave() {
+      syncFdDraft();
       const d = fdEnsureDraft();
       const ecom = d.ecom.filter(r => r.employee || Number(r.labels) > 0).map(r => ({ employee: r.employee || "", labels: Number(r.labels) || 0 }));
       const amazon = d.amazon.filter(r => r.sku || Number(r.units) > 0).map(r => {
@@ -6746,9 +6837,9 @@
       });
       const res = await DB.saveFulfillmentDaily({ fdate: d.date, ecom_labels: ecom, amazon: amazon, notes: d.notes }, opVal());
       if (res && res.ok === false) return toast(res.msg || "error");
-      fdDraft = null; toast(L("fdSaved")); render();
+      fdDraft = null; fdSkipCapture = true; toast(L("fdSaved")); render();
     },
-    async fdDeleteDay(id) { if (!confirm(L("fdDeleteConfirm"))) return; await DB.deleteFulfillmentDaily(id, opVal()); fdDraft = null; toast(L("spoDelete") + " ✓"); render(); },
+    async fdDeleteDay(id) { if (!confirm(L("fdDeleteConfirm"))) return; await DB.deleteFulfillmentDaily(id, opVal()); fdDraft = null; fdSkipCapture = true; toast(L("spoDelete") + " ✓"); render(); },
     purchSetupCat(c) { purchSetupCat = c; render(); },
     rsSearch(val) { const q = (val || "").toLowerCase().trim();
       document.querySelectorAll("#rsBody tr").forEach(tr => { const t = tr.getAttribute("data-txt") || ""; tr.style.display = (!q || t.indexOf(q) >= 0) ? "" : "none"; }); },
@@ -6930,6 +7021,50 @@
     for (let i = 0; i < list.length; i++) { try { if (list[i]()) return true; } catch (e) {} }
     return false;
   }
+  function isFilterControl(el) {
+    if (!el) return false;
+    const id = String(el.id || "");
+    const t = String(el.type || "").toLowerCase();
+    if (t === "search") return true;
+    if (/search/i.test(id) || id === "rw-q") return true;
+    return false;
+  }
+  function controlDirty(el) {
+    if (!el || isFilterControl(el)) return false;
+    const tag = el.tagName;
+    const t = String(el.type || "").toLowerCase();
+    if (t === "button" || t === "submit" || t === "file" || t === "hidden" || t === "password") return false;
+    if (t === "checkbox" || t === "radio") return el.checked !== el.defaultChecked;
+    if (tag === "SELECT") {
+      const opts = el.options;
+      if (!opts || !opts.length) return false;
+      let def = 0;
+      for (let i = 0; i < opts.length; i++) if (opts[i].defaultSelected) { def = i; break; }
+      return el.selectedIndex !== def;
+    }
+    return el.value !== el.defaultValue;
+  }
+  // Entry screens whose fields live in the DOM. A background render must not
+  // rebuild them when focus moves onto Add item or any other button.
+  function entryMounted() {
+    const v = $("view");
+    if (!v || !v.querySelector) return false;
+    return !!v.querySelector([
+      "#rw-lines", "#rw-edit-qty", "[data-rw-qty]",
+      "#p-qty", "#m-qty", "#c-qty", "#pr-qty",
+      "#fd-notes", "#o-cust", "#np-vendor", "#po-lines", "#pol-saved",
+      "#pl-cases", "#qc-pallets", "#rp-qty", "#pn-flavor",
+      "#shl-recipient", "#odoc-cust", "#adjBody .adjq",
+      "#btr-root", "#qa-root", "#wl-date", "#ws-date"
+    ].join(","));
+  }
+  function typedEntry() {
+    const v = $("view");
+    if (!v || !v.querySelectorAll) return false;
+    const els = v.querySelectorAll("input, textarea, select");
+    for (let i = 0; i < els.length; i++) if (controlDirty(els[i])) return true;
+    return false;
+  }
   function isBusyEditing() {
     // PO create / non-PO / reorder-draft forms: inputs exist only in the DOM until saved.
     if (poFormOpen) return true;
@@ -6937,6 +7072,8 @@
     // Receive and Log receipt keep their values until a confirmed save. A background
     // refresh used to rebuild the form when the click moved focus onto the button.
     if ($("r-qty") || $("rl-supplier")) return true;
+    if (entryMounted()) return true;
+    if (typedEntry()) return true;
     const busy = window.SMK_BUSY || [];
     for (let i = 0; i < busy.length; i++) { try { if (busy[i]()) return true; } catch (e) {} }
     // Any other view: if the user is focused in a text field, they're mid-entry -- don't clobber.
@@ -6954,8 +7091,12 @@
     if (externalViewLocked() || isBusyEditing()) { pendingExternalRender = true; return; }
     render();
   }
-  document.addEventListener("focusout", function () {
+  document.addEventListener("focusout", function (e) {
     if (!pendingExternalRender) return;
+    // Add item, channel, and Save take focus inside the same screen. That blur
+    // is still data entry. Do not rebuild #view out from under the form.
+    const next = e.relatedTarget;
+    if (next && next.closest && next.closest("#view")) return;
     setTimeout(function () {
       if (pendingExternalRender && !externalViewLocked() && !isBusyEditing()) render();
     }, 0);
@@ -7017,7 +7158,9 @@
       demand: viewDemand, makeplan: viewMakePlan, demandboard: viewDemandBoard, demandsched: viewDemandSched, demandimport: viewDemandImport, ecomdemand: viewEcomDemand, forecast: viewForecastVsTarget, facility: viewFacility, floor: viewFloor, board: viewBoard, disposition: viewDisposition, history: viewHistory };
     const DEMAND_FAMILY = ["makeplan", "demand", "demandboard", "demandsched", "demandimport", "ecomdemand", "forecast"];
     const dbar = DEMAND_FAMILY.indexOf(active) >= 0 ? demandTabsBar(active) : "";
-    $("view").innerHTML = alertStrip(active) + dbar + (map[active] || viewHome)();
+    const body = (map[active] || viewHome)();
+    fdSkipCapture = false;
+    $("view").innerHTML = alertStrip(active) + dbar + body;
     $("modeBadge").textContent = DB.mode === "cloud" ? L("cloud") : L("localmode");
     $("modeBadge").className = "modebadge " + (DB.mode === "cloud" ? "ok" : "low");
     try { wireSortable(); } catch (e) {}

@@ -522,19 +522,41 @@
     var built = assemble(po, domRows, { email: "michelle.nydegger@smackinsnacks.com", when: "2000-01-01T00:00:00.000Z" });
     return !!(built && built.ok && built.changed);
   }
+  function domLineEdits() {
+    if (typeof document === "undefined" || !document.getElementById) return {};
+    var box = document.getElementById("pol-saved");
+    if (!box || !box.querySelectorAll) return {};
+    var map = {};
+    var rows = box.querySelectorAll("tr[data-lid]");
+    for (var i = 0; i < rows.length; i++) {
+      var lid = rows[i].getAttribute("data-lid");
+      if (!lid) continue;
+      var fields = {};
+      var inputs = rows[i].querySelectorAll("[data-f]");
+      for (var j = 0; j < inputs.length; j++) fields[inputs[j].getAttribute("data-f")] = inputs[j].value;
+      map[lid] = fields;
+    }
+    return map;
+  }
   function savedEditorHtml(po) {
     var lines = stampStable(parseLines(po.lines));
+    var edits = domLineEdits();
     var id = esc(po.id);
     var body = lines.map(function (l) {
+      var live = edits[l._lid] || null;
       var ship = String(first(l, ["ship", "ship_date", "expected", "eta"]) || "").slice(0, 10);
       var flag = (l.recv || l.received === true) ? ' <span class="pill ok">received</span>' : "";
+      var cell = function (key) {
+        if (live && live[key] != null) return live[key];
+        return display(l, key);
+      };
       return '<tr data-lid="' + esc(l._lid) + '">' +
-        '<td><input data-f="item" value="' + esc(display(l, "item")) + '"></td>' +
-        '<td><input data-f="desc" value="' + esc(display(l, "desc")) + '"></td>' +
+        '<td><input data-f="item" value="' + esc(cell("item")) + '"></td>' +
+        '<td><input data-f="desc" value="' + esc(cell("desc")) + '"></td>' +
         '<td class="sm">' + esc(ship) + flag + "</td>" +
-        '<td><input data-f="qty" inputmode="decimal" value="' + esc(display(l, "qty")) + '"></td>' +
-        '<td><input data-f="unit" value="' + esc(display(l, "unit")) + '"></td>' +
-        '<td><input data-f="price" inputmode="decimal" value="' + esc(display(l, "price")) + '"></td>' +
+        '<td><input data-f="qty" inputmode="decimal" value="' + esc(cell("qty")) + '"></td>' +
+        '<td><input data-f="unit" value="' + esc(cell("unit")) + '"></td>' +
+        '<td><input data-f="price" inputmode="decimal" value="' + esc(cell("price")) + '"></td>' +
         '<td><button type="button" class="ghost sm danger" data-po-act="delete" data-po="' + id + '" data-lid="' + esc(l._lid) + '">Remove</button></td></tr>';
     }).join("");
     if (!body) body = '<tr><td colspan="7" class="muted">No line items on file</td></tr>';
