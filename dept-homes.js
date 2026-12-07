@@ -434,7 +434,7 @@
       id: "qa",
       primary: "qacheck",
       actions: ["trQa", "quality"],
-      subs: ["qacheck", "coalib", "sqftasks", "trace", "trElog", "trLabels", "fglots", "compliance", "shortdated"],
+      subs: ["qacheck", "coalib", "sqftasks", "allergenlog", "trace", "trElog", "trLabels", "fglots", "compliance", "shortdated"],
       short: { qacheck: { en: "Checklists", es: "Listas", pt: "Listas" }, coalib: { en: "COAs", es: "COAs", pt: "COAs" }, trElog: { en: "E-com lots", es: "Lotes e-com", pt: "Lotes e-com" } },
       icon: "shield-check",
       label: { en: "Quality", es: "Calidad", pt: "Qualidade" },
@@ -476,6 +476,8 @@
   // End-of-shift entry of the QA paper (waste-wip.js). Brian, 2026-12-01.
   TOOLS.wastelog = { fn: "wastelog", icon: "trash-2", title: { en: "Waste log", es: "Registro de desperdicio", pt: "Registro de desperdicio" }, blurb: { en: "Shift lead, end of shift: waste by line, type and reason. A 0 row when there was none.", es: "Lider de turno, fin de turno: desperdicio por linea, tipo y razon. Fila en 0 si no hubo.", pt: "Lider de turno, fim do turno: desperdicio por linha, tipo e motivo. Linha 0 se nao houve." } };
   TOOLS.wipsnap = { fn: "wipsnap", icon: "layers", title: { en: "WIP snapshot", es: "Foto de WIP", pt: "Foto do WIP" }, blurb: { en: "Production supervisor, end of day: WIP by flavor, size, stage and location.", es: "Supervisor, fin del dia: WIP por sabor, tamano, etapa y ubicacion.", pt: "Supervisor, fim do dia: WIP por sabor, tamanho, etapa e local." } };
+  // Allergen inquiry and complaint log (allergen-log.js). Troy, 2026-12-07.
+  TOOLS.allergenlog = { fn: "allergenlog", icon: "shield-alert", title: { en: "Allergen log", es: "Registro de alergenos", pt: "Registro de alergenicos" }, blurb: { en: "Every allergen question or complaint: who asked, product, allergen, who handled it, status, and the approved answer.", es: "Cada pregunta o queja de alergenos: quien pregunto, producto, alergeno, quien la atendio, estado y la respuesta aprobada.", pt: "Cada pergunta ou reclamacao de alergenicos: quem perguntou, produto, alergenico, quem tratou, status e a resposta aprovada." } };
   TOOLS.stFul = { dept: "ful", icon: "package", title: { en: "Fulfillment", es: "Fulfillment", pt: "Fulfillment" }, blurb: { en: "Build retail pallets and e-com orders.", es: "Armar paletas retail y ordenes e-com.", pt: "Montar paletes varejo e pedidos e-com." } };
   (function plainNames() {
     function t(id, en, es, pt) { if (TOOLS[id]) TOOLS[id].title = { en: en, es: es, pt: pt || es }; }
@@ -581,7 +583,7 @@
     }
     var qa = d("qa");
     if (qa) {
-      qa.subs = ["qacheck", "sqftasks", "coalib", "trace", "trElog", "trLabels", "fglots", "compliance", "shortdated"];
+      qa.subs = ["qacheck", "sqftasks", "allergenlog", "coalib", "trace", "trElog", "trLabels", "fglots", "compliance", "shortdated"];
       qa.fold = ["trElog", "trLabels", "fglots", "compliance", "shortdated"];
       qa.short = { qacheck: L("Checklists", "Listas", "Listas"), coalib: L("Supplier COAs", "COA proveedores", "COA fornecedores"), trElog: L("E-com lots", "Lotes e-com", "Lotes e-com") };
       qa.actionShort = { trQa: L("Hold or release a lot", "Retener o liberar", "Reter ou liberar"), quality: L("CCP checks", "Controles CCP", "Controles CCP") };
@@ -626,7 +628,7 @@
   tab("ret", NL("Retail", "Retail", "Varejo"), "store", "ordersRetail", "retailprod trShip", "orders: ordersRetail sps | build: prodlog stockbuild");
   tab("ecom", NL("E-commerce", "E-commerce", "E-commerce"), "shopping-cart", "ordersEcom", "ecomprod trUse", "orders: ordersEcom | pack: fulfilldaily skulookup | lots: trElog | plan: ecomdemand | issues: fulfillerr");
   tab("outb", NL("Outbound", "Salida", "Saida"), "arrow-up-from-line", "outhub", "", "outhub | ship: trShip trailer shiplog shipments | docs: orderdocs");
-  tab("qa", NL("Quality", "Calidad", "Qualidade"), "shield-check", "qacheck", "trQa quality", "daily: qacheck sqftasks | lots: trace trLabels shortdated | program: compliance");
+  tab("qa", NL("Quality", "Calidad", "Qualidade"), "shield-check", "qacheck", "trQa quality", "daily: qacheck sqftasks allergenlog | lots: trace trLabels shortdated | program: compliance");
   tab("maintenance", NL("Maintenance", "Mantenimiento", "Manutenção"), "hard-hat", "maintenance", "", "maintenance");
   tab("people", NL("People", "Personal", "Pessoas"), "users", "people", "", "people reference");
   tab("rd", NL("R&D", "I+D", "P&D"), "flask-conical", "rd", "", "rd");
@@ -656,7 +658,7 @@
     trUse: NL("Lot pull", "Salida de lote", "Saida de lote"),
     outhub: NL("Steps", "Pasos", "Etapas"), trShip: NL("Scan pallets out", "Escanear salida", "Escanear saida"), trailer: NL("Trailer release", "Liberar trailer", "Liberar trailer"),
     shiplog: NL("Shipping log", "Registro de envios", "Registro de envios"), shipments: NL("Carriers", "Transportistas", "Transportadoras"), orderdocs: NL("Order docs", "Docs de orden", "Docs do pedido"),
-    qacheck: NL("Checklists", "Listas", "Listas"), sqftasks: NL("SQF tasks", "Tareas SQF", "Tarefas SQF"), trLabels: NL("Lot labels", "Etiquetas de lote", "Etiquetas de lote"),
+    qacheck: NL("Checklists", "Listas", "Listas"), sqftasks: NL("SQF tasks", "Tareas SQF", "Tarefas SQF"), allergenlog: NL("Allergen log", "Registro de alergenos", "Registro de alergenicos"), trLabels: NL("Lot labels", "Etiquetas de lote", "Etiquetas de lote"),
     shortdated: NL("Short-dated", "Fecha corta", "Validade curta"), trQa: NL("Hold or release a lot", "Retener o liberar", "Reter ou liberar"), quality: NL("CCP checks", "Controles CCP", "Controles CCP"),
     reference: NL("SOPs and docs", "SOPs y documentos", "SOPs e documentos"), improve: NL("Continuous improvement", "Mejora continua", "Melhoria continua"), acct: NL("Activity log", "Registro de actividad", "Registro de atividade"), health: NL("Data check", "Revision de datos", "Checagem de dados")
   };
@@ -928,6 +930,7 @@
     if (fn === "health" && window.DATAHEALTH && typeof DATAHEALTH.open === "function") { DATAHEALTH.open(); return; }
     if (fn === "batchrec" && window.BATCHREC && typeof BATCHREC.open === "function") { BATCHREC.open(); return; }
     if (fn === "sqf" && window.SQFTASKS && typeof SQFTASKS.open === "function") { SQFTASKS.open(); return; }
+    if (fn === "allergenlog" && window.ALLERGENLOG && typeof ALLERGENLOG.open === "function") { ALLERGENLOG.open(); return; }
     if (fn === "ferr" && window.FULFILL_ANALYTICS && typeof FULFILL_ANALYTICS.open === "function") { FULFILL_ANALYTICS.open(); return; }
     if (fn === "qacheck" && window.QACHECK && typeof QACHECK.open === "function") { QACHECK.open(); return; }
     if (fn === "coa" && window.COA_DOCS && typeof COA_DOCS.open === "function") { COA_DOCS.open(); return; }
@@ -2451,6 +2454,7 @@
       else if (entry.kind === "mod" && entry.id === "health" && window.DATAHEALTH) { DATAHEALTH.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "svc" && window.SERVICES) { SERVICES.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "sqf" && window.SQFTASKS) { SQFTASKS.open(); landed = true; }
+      else if (entry.kind === "mod" && entry.id === "allergenlog" && window.ALLERGENLOG) { ALLERGENLOG.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "ferr" && window.FULFILL_ANALYTICS) { FULFILL_ANALYTICS.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "qacheck" && window.QACHECK) { QACHECK.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "fglots" && window.FGLOTS) { FGLOTS.open(); landed = true; }
@@ -2597,6 +2601,7 @@
     wrapFn(window.DATAHEALTH, "open", { kind: "mod", id: "health" });
     wrapFn(window.SERVICES, "open", { kind: "mod", id: "svc" });
     wrapFn(window.SQFTASKS, "open", { kind: "mod", id: "sqf" });
+    wrapFn(window.ALLERGENLOG, "open", { kind: "mod", id: "allergenlog" });
     wrapFn(window.FULFILL_ANALYTICS, "open", { kind: "mod", id: "ferr" });
     wrapFn(window.QACHECK, "open", { kind: "mod", id: "qacheck" });
     wrapFn(window.FGLOTS, "open", { kind: "mod", id: "fglots" });
