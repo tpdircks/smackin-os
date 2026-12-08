@@ -19,9 +19,9 @@ var html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 var sw = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
 assert(wfSrc.indexOf("\u2014") < 0, "em dash in returns-workflow.js");
-assert(html.indexOf('src="returns-workflow.js?b=6"') >= 0, "script tag");
+assert(html.indexOf('src="returns-workflow.js?b=7"') >= 0, "script tag");
 assert(html.indexOf("app.js?b=") < html.indexOf("returns-workflow.js?b="), "loads after app");
-assert(sw.indexOf('const CACHE = "smackin-inv-v346"') >= 0 && sw.indexOf("./returns-workflow.js") >= 0, "cache");
+assert(sw.indexOf('const CACHE = "smackin-inv-v347"') >= 0 && sw.indexOf("./returns-workflow.js") >= 0, "cache");
 assert(appSrc.indexOf("/^B4-(L01|L02|L04)$/i") >= 0 && appSrc.indexOf("/^MCS-(L01|L02|L04)$/i") >= 0, "fallback path includes cheeseburger, pizza, and honey bbq");
 assert(appSrc.indexOf("RETURNS_WF.view") >= 0, "returns view delegates");
 assert(appSrc.indexOf('items:["returns","dash"') >= 0, "inventory nav owns returns");
@@ -86,6 +86,13 @@ var limitedItems = [
   { id: "BAG4-L05", code: "B4-L05", category: "bag4", flavor: "Salsa", name: "Bags 4oz - Salsa" },
   { id: "BAG4-L20", code: "B4-L20", category: "bag4", flavor: "Honey Mustard", name: "Bags 4oz - Honey Mustard" },
   { id: "BAG4-L03", code: "B4-L03", category: "bag4", flavor: "Good Good Salt & Vinegar", name: "Bags 4oz - Good Good Salt & Vinegar" },
+  { id: "BAG4-S01", code: "B4-S01", category: "bag4", flavor: "OG Original", name: "Bags 4oz - OG Original" },
+  { id: "BAG4-S02", code: "B4-S02", category: "bag4", flavor: "Cinnamon Churro", name: "Bags 4oz - Cinnamon Churro" },
+  { id: "BAG4-S03", code: "B4-S03", category: "bag4", flavor: "Backyard BBQ", name: "Bags 4oz - Backyard BBQ" },
+  { id: "BAG4-S04", code: "B4-S04", category: "bag4", flavor: "Garlic Parmesan", name: "Bags 4oz - Garlic Parmesan" },
+  { id: "BAG4-S05", code: "B4-S05", category: "bag4", flavor: "Dill Pickle", name: "Bags 4oz - Dill Pickle" },
+  { id: "BAG4-S06", code: "B4-S06", category: "bag4", flavor: "Cracked Pepper", name: "Bags 4oz - Cracked Pepper" },
+  { id: "BAG4-S08", code: "B4-S08", category: "bag4", flavor: "Ranch", name: "Bags 4oz - Ranch" },
   { id: "BAG15-S03", code: "B15-S03", category: "bag15", flavor: "Backyard BBQ", name: "Bags 1.5oz - Backyard BBQ" },
   { id: "DT275-BBQ", code: "DT275-BBQ", category: "dollartree275", flavor: "", name: "Dollar Tree 2.75oz - BBQ (UPC TEMP-DT275BBQ)" },
   { id: "NUTS-BBQ", code: "NUTS-BBQ", category: "cashews", flavor: "", name: "Cashew BBQ - supplier stock, 144 bags per full master case" },
@@ -367,9 +374,7 @@ assert(RW.masterCaseBag("MC15-S03") === "B15-S03" && RW.masterCasePacks("MC15-S0
 assert(RW.masterCasePacks("MCS-L03") === 72 && RW.masterCaseBag("MCS-L03") === "B4-L03", "L03 helpers");
 var dt = RW.targetsFor("ITEM:DTBOX-BBQ", 3, limitedDb);
 assert(dt.tracked && dt.parts[0].item_id === "DT275-BBQ" && dt.parts[0].qty === 48 && dt.product.indexOf("Dollar Tree Box - BBQ 2.75oz (16 bags)") === 0, "Dollar Tree box is 16 bags");
-var cb = RW.targetsFor("ITEM:MCCASH-CINNAMONCHURRO", 1, limitedDb);
-assert(cb.tracked && cb.parts[0].item_id === "NUTS-CINNAMONCHURRO" && cb.parts[0].qty === 144 && cb.product === "Master Case Cashew - Cinnamon Churro Honey Roasted (144 bags)", "cashew case by flavor");
-assert(RW.masterCaseBag("DTBOX-FAKE") === "" && RW.masterCaseBag("MCCASH-FAKE") === "" && RW.masterCasePacks("DTBOX-FAKE") === 1, "unknown formats stay off");
+assert(RW.masterCaseBag("DTBOX-FAKE") === "" && RW.masterCasePacks("DTBOX-FAKE") === 1, "unknown formats stay off");
 var adv = RW.targetsFor("ITEM:TMP-ADV-12DAYSGREEN", 2, limitedDb);
 assert(adv.tracked && adv.parts[0].qty === 2, "advent calendar is 1:1");
 var rel15 = RW.planAdds(mc15.parts, "Release", "");
@@ -379,8 +384,6 @@ var scr2 = RW.view();
   "Master Case (Standard) - Good Good Salt &amp; Vinegar (ITEM:MCS-L03)",
   "Master Case 1.5oz (36 x 6 = 216 bags) - Backyard BBQ (ITEM:MC15-S03)",
   "Dollar Tree Box 2.75oz (16 bags) - BBQ (ITEM:DTBOX-BBQ)",
-  "Master Case Cashew - Backyard BBQ Honey Roasted (144 bags) (ITEM:MCCASH-BBQ)",
-  "Master Case Cashew - Cinnamon Churro Honey Roasted (144 bags) (ITEM:MCCASH-CINNAMONCHURRO)",
   "Advent Calendar 12 Days (Green) (ITEM:TMP-ADV-12DAYSGREEN)",
   "Advent Calendar 24 Days (Green) (ITEM:TMP-ADV-24DAYSGREEN)",
   "Retail Display 4oz (ITEM:DISPLAY-4OZ)",
@@ -390,6 +393,48 @@ assert(scr2.indexOf("ITEM:SUP-LABEL12-BBQ") < 0, "plain labels stay off the retu
 assert(scr2.indexOf('label="PCA Pizza"') >= 0 && scr2.indexOf('label="ARod Honey BBQ"') >= 0, "PCA Pizza and ARod Honey BBQ find the same items");
 assert(RW.parseSku("Master Case 1.5oz (36 x 6 = 216 bags) - Backyard BBQ (ITEM:MC15-S03)") === "ITEM:MC15-S03", "1.5oz option parses");
 assert(RW.parseSku("Dollar Tree Box 2.75oz (16 bags) - BBQ (ITEM:DTBOX-BBQ)") === "ITEM:DTBOX-BBQ", "DT box option parses");
+
+
+// v347: cashew case types, displays, advent (Adri, Dec 8 2026 11:27 AM)
+function partsOf(code, n) {
+  var h = RW.targetsFor("ITEM:" + code, n, limitedDb);
+  var o = {}; h.parts.forEach(function (p) { o[p.item_id] = (o[p.item_id] || 0) + p.qty; });
+  return { hit: h, by: o };
+}
+var c6 = partsOf("CMC6-BBQ", 2);
+assert(c6.hit.tracked && c6.by["NUTS-BBQ"] === 144 && Object.keys(c6.by).length === 1, "MC Cashew 12 x 6 is 72 bags");
+var c12 = partsOf("CMC12-CINNAMONCHURRO", 1);
+assert(c12.hit.tracked && c12.by["NUTS-CINNAMONCHURRO"] === 72, "MC 12 pack is 72 bags");
+var c24 = partsOf("CMC24-BBQ", 1);
+assert(c24.by["NUTS-BBQ"] === 144, "supplier MC is 144 bags");
+var h6 = partsOf("CMC6-HALF", 1), h12 = partsOf("CMC12-HALF", 1), h24 = partsOf("CMC24-HALF", 1);
+assert(h6.by["NUTS-BBQ"] === 36 && h6.by["NUTS-CINNAMONCHURRO"] === 36, "MC Cashew half and half 36/36");
+assert(h12.by["NUTS-BBQ"] === 36 && h12.by["NUTS-CINNAMONCHURRO"] === 36, "MC 12 pack half and half 36/36");
+assert(h24.by["NUTS-BBQ"] === 72 && h24.by["NUTS-CINNAMONCHURRO"] === 72, "supplier MC half and half 72/72");
+var ds = partsOf("DSP-STD", 1);
+assert(ds.hit.tracked && ds.by["BAG4-S07"] === 12 && ds.by["BAG4-S03"] === 12 && ds.by["BAG4-S02"] === 12 && ds.by["BAG4-S04"] === 12 && Object.keys(ds.by).length === 4, "standard display is 12 x 4 flavors");
+["S05", "S06", "S01", "S08", "L03"].forEach(function (f) {
+  var d = partsOf("DSP-" + f, 2);
+  assert(d.hit.tracked && d.by["BAG4-" + f] === 96 && Object.keys(d.by).length === 1, "display " + f + " is 48 bags");
+});
+var dsRel = RW.planAdds(ds.hit.parts, "Release", "");
+assert(dsRel.location === "RECEIVING" && dsRel.adds.length === 4 && dsRel.adds.every(function (a) { return a.qty === 12; }), "display release adds bags to each flavor in RECEIVING");
+assert(RW.targetsFor("ITEM:DSP-STD", 1, fake).parts.length === 0 && !RW.targetsFor("ITEM:DSP-STD", 1, fake).tracked, "display with a missing flavor item does not half-write stock");
+assert(RW.targetsFor("ITEM:MCCASH-BBQ", 1, limitedDb).parts.length === 0, "old 144 cashew code is gone");
+var adv12 = RW.targetsFor("ITEM:TMP-ADV-12DAYSGREEN", 1, limitedDb), adv24 = RW.targetsFor("ITEM:TMP-ADV-24DAYSGREEN", 3, limitedDb);
+assert(adv12.parts[0].qty === 1 && adv24.parts[0].qty === 3, "advent calendars count as units");
+var scr3 = RW.view();
+[
+  "Cashew MC Cashew (12 x 6 pack) - Backyard BBQ Honey Roasted (72 bags) (ITEM:CMC6-BBQ)",
+  "Cashew MC 12 pack (6 x 12 pack) - Cinnamon Churro Honey Roasted (72 bags) (ITEM:CMC12-CINNAMONCHURRO)",
+  "Cashew Supplier MC (6 x 24 pack) - Half and half (72 Backyard BBQ + 72 Cinnamon Churro Honey Roasted) (ITEM:CMC24-HALF)",
+  "Display Standard 48 (12 each Cheddar Jalapeno, Backyard BBQ, Cinnamon Churro, Garlic Parmesan) (ITEM:DSP-STD)",
+  "Display Dill Pickle 48 (48 bags) (ITEM:DSP-S05)",
+  "Display Good Good Salt &amp; Vinegar 48 (48 bags) (ITEM:DSP-L03)"
+].forEach(function (t) { assert(scr3.indexOf(t) >= 0, "picker lists " + t); });
+assert((scr3.match(/ITEM:CMC/g) || []).length === 9, "nine cashew case options");
+assert(scr3.indexOf("ITEM:MCCASH") < 0, "old cashew option removed");
+assert(scr3.indexOf("12 Days, 12 flavors") >= 0 && scr3.indexOf("24 Days, 24 flavors") >= 0, "advent labels");
 
 if (failed) {
       console.error(failed + " failed");
