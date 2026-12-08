@@ -77,14 +77,14 @@ eq(hubs.indexOf("inboundNext(m) + steps") >= 0 && hubs.indexOf("outboundNext(m) 
 
 // Wiring and versions
 var html = read("index.html");
-var iH = html.indexOf('src="inout-hubs.js?b=4"'), iS = html.indexOf('src="simple-home.js?b=6"'), iN = html.indexOf('src="simple-nav.js?b=1"');
+var iH = html.indexOf('src="inout-hubs.js?b=5"'), iS = html.indexOf('src="simple-home.js?b=6"'), iN = html.indexOf('src="simple-nav.js?b=1"');
 eq(iH > 0 && iS > iH && iN > iS, "simple-home and simple-nav load after inout-hubs");
-eq(html.indexOf('src="dept-homes.js?b=47"') > 0 && html.indexOf('src="sw-escape.js?b=50"') > 0, "cache bust dept-homes 47, sw-escape 50");
-eq(html.indexOf('var EMBEDDED = "smackin-inv-v338"') > 0, "index build v335");
-eq(read("sw-escape.js").indexOf('"smackin-inv-v338"') > 0, "sw-escape v335");
+eq(html.indexOf('src="dept-homes.js?b=47"') > 0 && html.indexOf('src="sw-escape.js?b=51"') > 0, "cache bust dept-homes 47, sw-escape 51");
+eq(html.indexOf('var EMBEDDED = "smackin-inv-v339"') > 0, "index build v335");
+eq(read("sw-escape.js").indexOf('"smackin-inv-v339"') > 0, "sw-escape v335");
 var sw = read("service-worker.js");
-eq(sw.indexOf('const CACHE = "smackin-inv-v338"') >= 0 && sw.indexOf('"./home-week.js"') > 0 && sw.indexOf('"./simple-home.js"') > 0 && sw.indexOf('"./simple-nav.js"') > 0, "service worker v335 caches the new files");
-eq(read("build-id.txt").trim() === "smackin-inv-v338", "build-id v335");
+eq(sw.indexOf('const CACHE = "smackin-inv-v339"') >= 0 && sw.indexOf('"./home-week.js"') > 0 && sw.indexOf('"./simple-home.js"') > 0 && sw.indexOf('"./simple-nav.js"') > 0, "service worker v335 caches the new files");
+eq(read("build-id.txt").trim() === "smackin-inv-v339", "build-id v335");
 eq(read("app.js").length > 600000, "app.js is whole");
 
 if (failed) { console.log(failed + " simplify check(s) failed"); process.exit(1); }

@@ -1229,6 +1229,11 @@
   }
   // ===== Daily Metrics — facility-wide daily numbers from every department, with history =====
   let dailyDateSel = "";
+  function countedShipments(rows) {
+    var lib = typeof window !== "undefined" ? window.SHIPPING_COUNT : null;
+    if (lib && typeof lib.countedShipRows === "function") return lib.countedShipRows(rows).length;
+    return (rows || []).length;
+  }
   function dayMetrics(d) {
     const on = v => String(v || "").slice(0, 10) === d;
     const po = (DB.productionOutput ? DB.productionOutput() : []).filter(x => on(x.prod_date));
@@ -1241,7 +1246,7 @@
       mfgCases: po.reduce((s, x) => s + (Number(x.cases) || 0), 0),
       ecomLabels: fd.reduce((s, x) => s + (Number(x.ecom_total) || 0), 0),
       amazonBags: fd.reduce((s, x) => s + (Number(x.amazon_bags) || 0), 0),
-      shipments: sh.length, receipts: rc.length, quality: ql.length
+      shipments: countedShipments(sh), receipts: rc.length, quality: ql.length
     };
   }
   function viewDaily() {
