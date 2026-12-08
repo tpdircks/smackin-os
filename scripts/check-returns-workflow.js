@@ -19,9 +19,9 @@ var html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 var sw = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
 assert(wfSrc.indexOf("\u2014") < 0, "em dash in returns-workflow.js");
-assert(html.indexOf('src="returns-workflow.js?b=5"') >= 0, "script tag");
+assert(html.indexOf('src="returns-workflow.js?b=6"') >= 0, "script tag");
 assert(html.indexOf("app.js?b=") < html.indexOf("returns-workflow.js?b="), "loads after app");
-assert(sw.indexOf('const CACHE = "smackin-inv-v343"') >= 0 && sw.indexOf("./returns-workflow.js") >= 0, "cache");
+assert(sw.indexOf('const CACHE = "smackin-inv-v344"') >= 0 && sw.indexOf("./returns-workflow.js") >= 0, "cache");
 assert(appSrc.indexOf("/^B4-(L01|L02|L04)$/i") >= 0 && appSrc.indexOf("/^MCS-(L01|L02|L04)$/i") >= 0, "fallback path includes cheeseburger, pizza, and honey bbq");
 assert(appSrc.indexOf("RETURNS_WF.view") >= 0, "returns view delegates");
 assert(appSrc.indexOf('items:["returns","dash"') >= 0, "inventory nav owns returns");
@@ -85,6 +85,16 @@ var limitedItems = [
   { id: "BAG4-L01", code: "B4-L01", category: "bag4", flavor: "Cheeseburger", name: "Bags 4oz - Cheeseburger" },
   { id: "BAG4-L05", code: "B4-L05", category: "bag4", flavor: "Salsa", name: "Bags 4oz - Salsa" },
   { id: "BAG4-L20", code: "B4-L20", category: "bag4", flavor: "Honey Mustard", name: "Bags 4oz - Honey Mustard" },
+  { id: "BAG4-L03", code: "B4-L03", category: "bag4", flavor: "Good Good Salt & Vinegar", name: "Bags 4oz - Good Good Salt & Vinegar" },
+  { id: "BAG15-S03", code: "B15-S03", category: "bag15", flavor: "Backyard BBQ", name: "Bags 1.5oz - Backyard BBQ" },
+  { id: "DT275-BBQ", code: "DT275-BBQ", category: "dollartree275", flavor: "", name: "Dollar Tree 2.75oz - BBQ (UPC TEMP-DT275BBQ)" },
+  { id: "NUTS-BBQ", code: "NUTS-BBQ", category: "cashews", flavor: "", name: "Cashew BBQ - supplier stock, 144 bags per full master case" },
+  { id: "NUTS-CINNAMONCHURRO", code: "NUTS-CINNAMONCHURRO", category: "cashews", flavor: "", name: "Cashew Churro - supplier stock, 144 bags per full master case" },
+  { id: "Box - MC Cashew", code: "Box - MC Cashew", category: "MASTER CASE", flavor: "", name: "Box - Master Case Cashew" },
+  { id: "TMP-ADV-12DAYSGREEN", code: "TMP-ADV-12DAYSGREEN", category: "packaging", flavor: "", name: "Advent Calendar 12 Days (Green)" },
+  { id: "TMP-ADV-24DAYSGREEN", code: "TMP-ADV-24DAYSGREEN", category: "packaging", flavor: "", name: "Advent Calendar 24 Days (Green)" },
+  { id: "DISPLAY-4OZ", code: "DISPLAY-4OZ", category: "display", flavor: "", name: "Retail Display 4oz" },
+  { id: "SUP-LABEL12-BBQ", code: "SUP-LABEL12-BBQ", category: "packaging", flavor: "", name: "BBQ" },
   { id: "SLV-PIZZA", code: "SLV-PIZZA", category: "mastercase", flavor: "Deep Dish Pizza", name: "Target Sleeve - Deep Dish Pizza" },
   { id: "SLV-CHZ", code: "SLV-CHZ", category: "mastercase", flavor: "Cheeseburger", name: "Target Sleeve - Cheeseburger" }
 ];
@@ -346,7 +356,42 @@ later(function () {
     assert(cleared.indexOf("KeHE Denver") < 0 && cleared.indexOf("RMA-4419") < 0, "a full save clears the header");
     assert(cleared.indexOf('placeholder="Flavor, SKU, or master case" value="Master Case') < 0, "a full save clears the item lines");
     assert((cleared.match(/class="rw-sku"/g) || []).length === 1, "a full save leaves one blank line");
-    if (failed) {
+    
+// v344: more return formats (Sidelines return, Dec 8 2026)
+var gg = RW.targetsFor("ITEM:MCS-L03", 4, limitedDb);
+assert(gg.tracked && gg.parts.length === 1 && gg.parts[0].item_id === "BAG4-L03" && gg.parts[0].qty === 288, "Good Good Salt & Vinegar master case is 72 bags");
+var mc15 = RW.targetsFor("ITEM:MC15-S03", 2, limitedDb);
+assert(mc15.tracked && mc15.item_code === "MC15-S03" && mc15.parts[0].item_id === "BAG15-S03" && mc15.parts[0].qty === 432, "1.5oz master case is 216 bags");
+assert(mc15.product.indexOf("Master Case 1.5oz - Backyard BBQ (216 bags)") === 0, "1.5oz case row label");
+assert(RW.masterCaseBag("MC15-S03") === "B15-S03" && RW.masterCasePacks("MC15-S03") === 216, "1.5oz case helpers");
+assert(RW.masterCasePacks("MCS-L03") === 72 && RW.masterCaseBag("MCS-L03") === "B4-L03", "L03 helpers");
+var dt = RW.targetsFor("ITEM:DTBOX-BBQ", 3, limitedDb);
+assert(dt.tracked && dt.parts[0].item_id === "DT275-BBQ" && dt.parts[0].qty === 48 && dt.product.indexOf("Dollar Tree Box - BBQ 2.75oz (16 bags)") === 0, "Dollar Tree box is 16 bags");
+var cb = RW.targetsFor("ITEM:MCCASH-CINNAMONCHURRO", 1, limitedDb);
+assert(cb.tracked && cb.parts[0].item_id === "NUTS-CINNAMONCHURRO" && cb.parts[0].qty === 144 && cb.product === "Master Case Cashew - Cinnamon Churro Honey Roasted (144 bags)", "cashew case by flavor");
+assert(RW.masterCaseBag("DTBOX-FAKE") === "" && RW.masterCaseBag("MCCASH-FAKE") === "" && RW.masterCasePacks("DTBOX-FAKE") === 1, "unknown formats stay off");
+var adv = RW.targetsFor("ITEM:TMP-ADV-12DAYSGREEN", 2, limitedDb);
+assert(adv.tracked && adv.parts[0].qty === 2, "advent calendar is 1:1");
+var rel15 = RW.planAdds(mc15.parts, "Release", "");
+assert(rel15.location === "RECEIVING" && rel15.adds[0].qty === 432, "1.5oz case release lands in RECEIVING");
+var scr2 = RW.view();
+[
+  "Master Case (Standard) - Good Good Salt &amp; Vinegar (ITEM:MCS-L03)",
+  "Master Case 1.5oz (36 x 6 = 216 bags) - Backyard BBQ (ITEM:MC15-S03)",
+  "Dollar Tree Box 2.75oz (16 bags) - BBQ (ITEM:DTBOX-BBQ)",
+  "Master Case Cashew - Backyard BBQ Honey Roasted (144 bags) (ITEM:MCCASH-BBQ)",
+  "Master Case Cashew - Cinnamon Churro Honey Roasted (144 bags) (ITEM:MCCASH-CINNAMONCHURRO)",
+  "Advent Calendar 12 Days (Green) (ITEM:TMP-ADV-12DAYSGREEN)",
+  "Advent Calendar 24 Days (Green) (ITEM:TMP-ADV-24DAYSGREEN)",
+  "Retail Display 4oz (ITEM:DISPLAY-4OZ)",
+  "Box - Master Case Cashew (ITEM:Box - MC Cashew)"
+].forEach(function (t) { assert(scr2.indexOf(t) >= 0, "picker lists " + t); });
+assert(scr2.indexOf("ITEM:SUP-LABEL12-BBQ") < 0, "plain labels stay off the returns picker");
+assert(scr2.indexOf('label="PCA Pizza"') >= 0 && scr2.indexOf('label="ARod Honey BBQ"') >= 0, "PCA Pizza and ARod Honey BBQ find the same items");
+assert(RW.parseSku("Master Case 1.5oz (36 x 6 = 216 bags) - Backyard BBQ (ITEM:MC15-S03)") === "ITEM:MC15-S03", "1.5oz option parses");
+assert(RW.parseSku("Dollar Tree Box 2.75oz (16 bags) - BBQ (ITEM:DTBOX-BBQ)") === "ITEM:DTBOX-BBQ", "DT box option parses");
+
+if (failed) {
       console.error(failed + " failed");
       process.exit(1);
     }

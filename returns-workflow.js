@@ -253,33 +253,61 @@
     if (d === "Restock" || row.restocked) return "RETURNS";
     return "";
   }
-  // Standard master case: 6 cases x 12 packs = 72 of the 4oz bag. Virtual unit, not an items row.
-  // Core flavors are B4-S##. Cheeseburger, Pizza, and Honey BBQ use the same case:
-  // Cheeseburger is B4-L01. Deep Dish Pizza is B4-L02 (the sheet label "L20 - PIZZA" is not item B4-L20).
-  // Honey BBQ (A-Rod) is B4-L04. Other limited bags stay off this list.
-  // Target sleeve rows, including SLV-CHZ, stay on the mastercase list.
+  // Case formats the returns search knows. Every pack count below comes from data:
+  // - Standard 4oz master case: 6 cases x 12 packs = 72 bags. Core flavors are B4-S##.
+  //   Cheeseburger B4-L01, Deep Dish Pizza (also written PCA Pizza) B4-L02, Good Good
+  //   Salt & Vinegar B4-L03 (4 cases x 72 on the Sidelines packing list) and Honey BBQ
+  //   (A-Rod) B4-L04 use the same case. Other limited bags stay off this list.
+  // - 1.5oz master case: 36 count x 6 = 216 bags (Sidelines packing list, Dec 3, 2026,
+  //   "36ct (6/MC)"). Code MC15-S## maps to bag B15-S##.
+  // - Dollar Tree box: 16 bags of 2.75oz per box (fg275-cases.js). DTBOX-X maps to DT275-X.
+  // - Cashew master case: 144 bags per full master case (item names NUTS-BBQ and
+  //   NUTS-CINNAMONCHURRO). MCCASH-X maps to NUTS-X.
+  // Virtual units, not items rows. Target sleeve rows, including SLV-CHZ, stay on the
+  // mastercase list as 1:1 items.
+  var STD_LIMITED = "L01|L02|L03|L04";
+  var DT_BOX_FLAVORS = ["BBQ", "GARLIC", "CINNAMON", "LEMONPEPPER"];
+  var CASH_FLAVORS = { BBQ: "Backyard BBQ Honey Roasted", CINNAMONCHURRO: "Cinnamon Churro Honey Roasted" };
   function isStdMasterBag(code) {
     code = String(code || "");
-    return /^B4-S\d{2}$/i.test(code) || /^B4-(L01|L02|L04)$/i.test(code);
+    return /^B4-S\d{2}$/i.test(code) || new RegExp("^B4-(" + STD_LIMITED + ")$", "i").test(code);
   }
   function isStdMasterCode(code) {
     code = String(code || "");
-    return /^MCS-S\d{1,2}$/i.test(code) || /^MCS-(L01|L02|L04)$/i.test(code);
+    return /^MCS-S\d{1,2}$/i.test(code) || new RegExp("^MCS-(" + STD_LIMITED + ")$", "i").test(code);
   }
   function masterCaseBag(code) {
     code = String(code || "");
     var m = code.match(/^MCS-S0?(\d{1,2})$/i);
     if (m) return "B4-S" + ("0" + m[1]).slice(-2);
-    m = code.match(/^MCS-(L01|L02|L04)$/i);
+    m = code.match(new RegExp("^MCS-(" + STD_LIMITED + ")$", "i"));
     if (m) return "B4-" + m[1].toUpperCase();
     m = code.match(/^SLV-S0?(\d{1,2})$/i);
     if (m) return "B15-S" + ("0" + m[1]).slice(-2);
+    m = code.match(/^MC15-S(\d{2})$/i);
+    if (m) return "B15-S" + m[1];
+    m = code.match(/^DTBOX-([A-Z]+)$/i);
+    if (m && DT_BOX_FLAVORS.indexOf(m[1].toUpperCase()) >= 0) return "DT275-" + m[1].toUpperCase();
+    m = code.match(/^MCCASH-([A-Z]+)$/i);
+    if (m && CASH_FLAVORS[m[1].toUpperCase()]) return "NUTS-" + m[1].toUpperCase();
     return "";
   }
   function masterCasePacks(code) {
     code = String(code || "");
-    if (/^MCS-S/i.test(code) || /^MCS-(L01|L02|L04)$/i.test(code)) return 72;
+    if (isStdMasterCode(code)) return 72;
+    if (/^MC15-S\d{2}$/i.test(code)) return 216;
+    if (/^DTBOX-/i.test(code) && masterCaseBag(code)) return 16;
+    if (/^MCCASH-/i.test(code) && masterCaseBag(code)) return 144;
     return 1;
+  }
+  // Row label for a returned case of a non-standard format, so the log says what the case was.
+  function caseLabel(code, target) {
+    var packs = masterCasePacks(code);
+    var nm = String(target.name || target.flavor || code);
+    var m = code.match(/^MCCASH-([A-Z]+)$/i);
+    if (m) return "Master Case Cashew - " + CASH_FLAVORS[m[1].toUpperCase()] + " (" + packs + " bags)";
+    if (/^DTBOX-/i.test(code)) return "Dollar Tree Box - " + nm.replace(/^Dollar Tree 2\.75oz - /i, "").replace(/\s*\(UPC[^)]*\)\s*$/i, "") + " 2.75oz (" + packs + " bags)";
+    return "Master Case 1.5oz - " + nm.replace(/^Bags 1\.5oz - /i, "") + " (" + packs + " bags)";
   }
   function parseSku(val) {
     var s = String(val || "").trim();
@@ -299,6 +327,7 @@
       var target = mcItem || appItem;
       out.item_code = code;
       out.product = target ? (target.name || target.flavor || code) : code;
+      if (target && /^(MC15|DTBOX|MCCASH)-/i.test(code)) out.product = caseLabel(code, target);
       if (isStdMasterCode(code) && !target) out.product = "Master Case (Standard) - " + code;
       if (target) {
         out.tracked = true;
@@ -369,31 +398,71 @@
   function putsSellable(adds) {
     return adds.some(function (a) { return a.location && !isHoldLoc(a.location); });
   }
+  // Names people use for the same item. Shown next to the option so a search for
+  // either name finds the same item (Chrome matches the option label as well).
+  var ALIASES = { "Box - MC Cashew": "Empty box only, no flavor. For cashew cases by flavor search Master Case Cashew", "B4-L02": "PCA Pizza", "MCS-L02": "PCA Pizza", "B4-L04": "ARod Honey BBQ", "MCS-L04": "ARod Honey BBQ" };
+  function optHtml(value, code) {
+    var al = ALIASES[String(code || "")];
+    return '<option value="' + esc(value) + '"' + (al ? ' label="' + esc(al) + '"' : "") + "></option>";
+  }
   function skuOptions() {
     var D = db();
     if (!D || !D.items) return "";
+    var seen = {};
+    var items = D.items();
     var packs = (root.SMACKIN_SKUS || []).map(function (x) {
       var nm = (x.t && String(x.t).trim()) ? String(x.t).trim() : x.s;
       return '<option value="' + esc(nm + " (" + x.s + ")") + '"></option>';
     }).join("");
-    var bags = D.items().filter(function (i) { return i.category === "bag4" || i.category === "bag15"; })
+    var bags = items.filter(function (i) { return i.category === "bag4" || i.category === "bag15"; })
       .map(function (i) {
-        return '<option value="' + esc((i.name || i.flavor || i.id) + " (ITEM:" + (i.code || i.id) + ")") + '"></option>';
+        seen[i.code || i.id] = 1;
+        return optHtml((i.name || i.flavor || i.id) + " (ITEM:" + (i.code || i.id) + ")", i.code);
       }).join("");
-    var masters = D.items().filter(function (i) {
+    var masters = items.filter(function (i) {
       var c = String(i.category || "").toLowerCase();
       if (c !== "mastercase" && c !== "master case") return false;
       return !/shipper|box rsc/i.test(String(i.name || ""));
     }).map(function (i) {
-      return '<option value="' + esc((i.name || i.id) + " (ITEM:" + (i.code || i.id) + ")") + '"></option>';
+      seen[i.code || i.id] = 1;
+      return optHtml((i.name || i.id) + " (ITEM:" + (i.code || i.id) + ")", i.code);
     }).join("");
-    var std = D.items().filter(function (i) { return i.category === "bag4" && isStdMasterBag(i.code); })
+    var std = items.filter(function (i) { return i.category === "bag4" && isStdMasterBag(i.code); })
       .map(function (i) {
         var s = String(i.code).replace(/^B4-/i, "");
         var fl = i.flavor || i.name || s;
-        return '<option value="' + esc("Master Case (Standard) - " + fl + " (ITEM:MCS-" + s + ")") + '"></option>';
+        return optHtml("Master Case (Standard) - " + fl + " (ITEM:MCS-" + s + ")", "MCS-" + s);
       }).join("");
-    return packs + bags + masters + std;
+    var mc15 = items.filter(function (i) { return i.category === "bag15" && /^B15-S\d{2}$/i.test(String(i.code || "")); })
+      .map(function (i) {
+        var s = String(i.code).replace(/^B15-/i, "");
+        return optHtml("Master Case 1.5oz (36 x 6 = 216 bags) - " + (i.flavor || i.name || s) + " (ITEM:MC15-" + s + ")", "MC15-" + s);
+      }).join("");
+    var present = {};
+    items.forEach(function (i) { present[i.id] = 1; present[i.code] = 1; });
+    var dtbox = items.filter(function (i) { return i.category === "dollartree275" && masterCaseBag("DTBOX-" + String(i.code || "").replace(/^DT275-/i, "")); })
+      .map(function (i) {
+        var s = String(i.code).replace(/^DT275-/i, "");
+        var fl = String(i.name || s).replace(/^Dollar Tree 2\.75oz - /i, "").replace(/\s*\(UPC[^)]*\)\s*$/i, "");
+        return optHtml("Dollar Tree Box 2.75oz (16 bags) - " + fl + " (ITEM:DTBOX-" + s + ")", "DTBOX-" + s);
+      }).join("");
+    var cash = Object.keys(CASH_FLAVORS).filter(function (k) { return present["NUTS-" + k]; })
+      .map(function (k) {
+        return optHtml("Master Case Cashew - " + CASH_FLAVORS[k] + " (144 bags) (ITEM:MCCASH-" + k + ")", "MCCASH-" + k);
+      }).join("");
+    // Displays, advent calendars, boxes, bins and other packaging formats that exist as items.
+    var mats = items.filter(function (i) {
+      var c = String(i.category || "").toLowerCase();
+      var code = i.code || i.id;
+      if (seen[code]) return false;
+      if (c === "display" || c === "master case" || c === "buckets box") return true;
+      if (c === "packaging") return /advent|display|box|case|shipper|carton|bin\b|bucket/i.test(String(i.name || ""));
+      return false;
+    }).map(function (i) {
+      seen[i.code || i.id] = 1;
+      return optHtml((i.name || i.id) + " (ITEM:" + (i.code || i.id) + ")", i.code);
+    }).join("");
+    return packs + bags + masters + std + mc15 + dtbox + cash + mats;
   }
   function blankDraft() {
     return {
