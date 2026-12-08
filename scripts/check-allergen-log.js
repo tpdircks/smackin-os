@@ -112,7 +112,7 @@ function finish() {
   var dh = read("dept-homes.js");
   var html = read("index.html");
   var sw = read("service-worker.js");
-  eq(html.indexOf('src="allergen-log.js?b=2"') > html.indexOf("waste-wip.js") && html.indexOf('src="allergen-log.js?b=2"') < html.indexOf("dept-homes.js"), "index.html loads allergen-log.js before dept-homes.js");
+  eq(html.indexOf('src="allergen-log.js?b=3"') > html.indexOf("waste-wip.js") && html.indexOf('src="allergen-log.js?b=3"') < html.indexOf("dept-homes.js"), "index.html loads allergen-log.js before dept-homes.js");
   eq(sw.indexOf('"./allergen-log.js"') > 0, "service worker caches allergen-log.js");
   eq(dh.indexOf("TOOLS.allergenlog") > 0, "tool defined");
   eq(dh.indexOf('"daily: qacheck sqftasks allergenlog |') > 0, "Quality tab lists the allergen log in daily");
@@ -184,6 +184,20 @@ function finish() {
   eq(/category in \('complaint', 'allergen_question', 'other_feedback'\)/.test(fm) && /set category = 'allergen_question'/.test(fm), "migration checks tabs and backfills allergen questions");
   eq(fm.indexOf("delete from") < 0 && fm.indexOf("drop table") < 0, "migration deletes nothing");
   eq((fm + fu).indexOf("\u2014") < 0 && (fm + fu).indexOf("\u2013") < 0, "no dashes in migration");
+
+  /* ---- v341: history, sticky save bar, no lost typing, status and date closed in step ---- */
+  var hl = api.histLines([
+    { changed_at: "2026-12-08T15:18:16Z", action: "insert", operator: "ken", old_row: null, new_row: { status: "open" }, changed_columns: ["status", "id"] },
+    { changed_at: "2026-12-08T15:18:20Z", action: "update", operator: "ken", old_row: { status: "open", closed_on: null, updated_at: "a" }, new_row: { status: "closed", closed_on: "2026-12-08", updated_at: "b" }, changed_columns: ["closed_on", "status", "updated_at"] },
+    { changed_at: "2026-12-08T15:18:21Z", action: "update", operator: "ken", old_row: { updated_at: "b" }, new_row: { updated_at: "c" }, changed_columns: ["updated_at"] }
+  ]);
+  eq(hl.length === 2 && hl[0].action === "update" && hl[1].action === "insert", "history newest first, timestamp-only saves hidden");
+  eq(hl[0].changes.length === 2 && hl[0].changes[0].k === "closed_on" && hl[0].changes[0].from === null && hl[0].changes[0].to === "12/08/2026", "history keeps the old and new value");
+  eq(js.indexOf('from("audit_log")') > 0 && js.indexOf('"id=" + id') > 0, "drawer reads public.audit_log for the row");
+  eq(js.indexOf(".al-foot{position:sticky;bottom:0") > 0 && js.indexOf('<div class="al-foot">') > 0, "Save and Cancel stay on screen");
+  eq(js.indexOf("function okToClose()") > 0 && (js.match(/okToClose\(\)/g) || []).length >= 3, "closing asks before throwing away typing");
+  eq(js.indexOf('t.id === "al-f-status"') > 0 && js.indexOf('t.id === "al-f-closed_on"') > 0, "status and date closed stay in step");
+  eq(js.indexOf("function focusField(") > 0, "a blocked save jumps to the missing field");
 
   if (fail.length) {
     console.error(fail.join("\n"));
