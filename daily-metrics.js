@@ -30,7 +30,7 @@
     { id: "boxes", label: "P-Mac boxes", source: "pmac_history.box_count" }
   ];
   var LOGISTICS = [
-    { id: "ship", label: "Shipments", source: "shipping_log rows by ship_date" },
+    { id: "ship", label: "Shipments", source: "shipping_log by ship_date; sync rows once per order" },
     { id: "recv", label: "Receipts", source: "receiving_log rows by recv_date" },
     { id: "quality", label: "Quality checks", source: "quality_logs" }
   ];
@@ -214,6 +214,11 @@
       if (r.entered_by) map[d].by = r.entered_by;
     });
     return map;
+  }
+  function countedShipRows(rows, dayFn) {
+    var lib = (root && root.SHIPPING_COUNT) || (typeof globalThis !== "undefined" && globalThis.SHIPPING_COUNT);
+    if (lib && typeof lib.countedShipRows === "function") return lib.countedShipRows(rows, dayFn);
+    return rows || [];
   }
   function indexCount(rows, field) {
     var map = {};
@@ -399,7 +404,7 @@
       counter: indexCounter(input.counter),
       cases: indexRetail(input.pallets),
       fulfill: indexFulfill(input.fulfill),
-      ship: indexCount(input.ship, "ship_date"),
+      ship: indexCount(countedShipRows(input.ship, function (r) { return ymd(r.ship_date); }), "ship_date"),
       recv: indexCount(input.recv, "recv_date"),
       quality: indexQuality(input.quality)
     };
@@ -510,7 +515,7 @@
       settled(fetchRange("production_days", "prod_date,channel,counter_start,counter_end,notes", "prod_date", from, today)),
       settled(fetchRange("production_pallets", "prod_date,channel,line,flavor_code,cases,notes,entered_by", "prod_date", from, today)),
       settled(fetchRange("fulfillment_daily", "fdate,ecom_total,amazon_bags,notes,entered_by", "fdate", from, today)),
-      settled(fetchRange("shipping_log", "ship_date", "ship_date", from, today)),
+      settled(fetchRange("shipping_log", "id,ship_date,entered_by,recipient,notes", "ship_date", from, today)),
       settled(fetchRange("receiving_log", "recv_date", "recv_date", from, today)),
       settled(fetchRange("quality_logs", "id,created_at,data", "created_at", from, today + "T23:59:59")),
       settled(client() ? client().from("time_off_holidays").select("holiday_date").gte("holiday_date", from).lte("holiday_date", today).limit(200).then(function (r) {

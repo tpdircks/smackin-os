@@ -213,14 +213,21 @@
   // Shipping log: the app loads the newest 3000 rows, and ShipStation e-com
   // parcels (entered_by "sync:...") fill that in a few days. Team-logged
   // shipments (retail loads, freight, one-offs) are always loaded in full,
-  // so the daily chart uses those. Parcels are only counted for today.
+  // so the daily chart uses those. Parcels are only counted for today, once
+  // per order (the sync stores an order row and a shipment row).
   function isParcel(r) { return /^sync:/i.test(String(r.entered_by || "")); }
+  function countedShipRows(rows, dayFn) {
+    var lib = (root && root.SHIPPING_COUNT) || (typeof globalThis !== "undefined" && globalThis.SHIPPING_COUNT);
+    if (lib && typeof lib.countedShipRows === "function") return lib.countedShipRows(rows, dayFn);
+    return rows || [];
+  }
   function shippedDaily(days) {
     return perDay(arr(function () { return root.DB.shippingLog(); }).filter(function (r) { return !isParcel(r); }), function (r) { return isoOf(r.ship_date); }, null, days);
   }
   function parcelsToday() {
     var t = today();
-    return arr(function () { return root.DB.shippingLog(); }).filter(function (r) { return isParcel(r) && isoOf(r.ship_date) === t; }).length;
+    var rows = arr(function () { return root.DB.shippingLog(); }).filter(function (r) { return isParcel(r) && isoOf(r.ship_date) === t; });
+    return countedShipRows(rows, function (r) { return isoOf(r.ship_date); }).length;
   }
   // P-Mac bags per Denver day from pmac_history (home-week.js reads it).
   // v322 read production_output, which has had no rows since Nov 9 2026.

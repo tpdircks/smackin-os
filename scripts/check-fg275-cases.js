@@ -100,8 +100,8 @@ eq(stock && stock.ids.indexOf("dtfg") === 1, "cases tab is next to On hand");
 var html = read("index.html");
 var sw = read("service-worker.js");
 eq(html.indexOf('src="fg275-cases.js?b=1"') > html.indexOf('src="inventory-visual.js?b=6"'), "script tag after the floor view");
-eq(sw.indexOf('"./fg275-cases.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v338"') >= 0, "service worker caches the module");
-eq(read("build-id.txt").trim() === "smackin-inv-v338", "build id");
+eq(sw.indexOf('"./fg275-cases.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v339"') >= 0, "service worker caches the module");
+eq(read("build-id.txt").trim() === "smackin-inv-v339", "build id");
 eq(read("inventory-visual.js").indexOf('cats: ["film4", "film15", "film275"]') >= 0, "film group lists 2.75 oz film");
 
 if (fail.length) {

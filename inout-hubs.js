@@ -85,6 +85,11 @@
     }
     return "";
   }
+  function countedShipRows(rows, dayFn) {
+    var lib = (root && root.SHIPPING_COUNT) || (typeof globalThis !== "undefined" && globalThis.SHIPPING_COUNT);
+    if (lib && typeof lib.countedShipRows === "function") return lib.countedShipRows(rows, dayFn);
+    return rows || [];
+  }
   function shortDay(iso) {
     if (!iso) return "";
     var p = iso.split("-");
@@ -305,7 +310,7 @@
       relToday: relToday.filter(function (r) { return String(r.result).toUpperCase() === "RELEASED"; }).length,
       rejToday: relToday.filter(function (r) { return String(r.result).toUpperCase() === "REJECTED"; }).length,
       notReleasedSoon: rows.filter(function (r) { return (r.late || r.soon) && !(r.release && r.release.result === "RELEASED"); }).length,
-      shipsToday: (src.shippingLog || []).filter(function (s) { return isoOf(s.ship_date) === today; }).length,
+      shipsToday: countedShipRows((src.shippingLog || []).filter(function (s) { return isoOf(s.ship_date) === today; }), function (s) { return isoOf(s.ship_date); }).length,
       docsToday: (src.orderDocs || []).filter(function (d) { return isoOf(String(d.created_at || "").slice(0, 10)) === today; }).length,
       withDocs: rows.filter(function (r) { return r.docs > 0; }).length
     };

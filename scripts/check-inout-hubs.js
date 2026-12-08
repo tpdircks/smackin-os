@@ -8,6 +8,7 @@ function read(f) { return fs.readFileSync(path.join(root, f), "utf8"); }
 var failed = 0;
 function eq(ok, msg) { if (!ok) { failed++; console.log("FAIL: " + msg); } }
 
+require(path.join(root, "shipping-count.js"));
 var H = require(path.join(root, "inout-hubs.js"));
 eq(H.isoOf("11/30/2026") === "2026-11-30" && H.isoOf("2026-11-30T05:00") === "2026-11-30" && H.isoOf("1/2/26") === "2026-01-02", "dates parse");
 

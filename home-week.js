@@ -24,8 +24,11 @@
      P-Mac              pmac_history total_pkgs, dept "P-Mac" or "P.Mac" (bags).
      Retail Production  production_pallets cases, channel retail, not MINI BUCKETS
                         (same rule as daily-metrics.js). Unit is cases.
-     E-com orders out   shipping_log rows from ShipStation (entered_by sync:*)
-                        with status "shipped", by ship_date.
+     E-com orders out   shipping_log from ShipStation (entered_by sync:*)
+                        with status "shipped", by ship_date. An order row and a
+                        shipment row share a recipient (the order number) and
+                        count once. A blank recipient falls back to the
+                        SHIPSYNC marker, then the row id.
      Retail orders out  shipping_log rows logged by the team (not sync:*) plus
                         SPS 856 ship notices (sps_transactions), distinct PO by day.
 */
@@ -156,6 +159,11 @@
   function isRetailPallet(r) { return String(r.channel || "retail").toLowerCase() === "retail" && !isMini(r.notes); }
   function isSync(r) { return /^sync:/i.test(String(r.entered_by || "")); }
   function isShipped(r) { return String(r.status || "").toLowerCase() === "shipped"; }
+  function countedShipRows(rows, dayFn) {
+    var lib = (root && root.SHIPPING_COUNT) || (typeof globalThis !== "undefined" && globalThis.SHIPPING_COUNT);
+    if (lib && typeof lib.countedShipRows === "function") return lib.countedShipRows(rows, dayFn);
+    return rows || [];
+  }
 
   function days7(ws) { var a = []; for (var i = 0; i < 7; i++) a.push(addDays(ws, i)); return a; }
   // Build one series: this week by day, last week by day, and a total.
@@ -219,7 +227,8 @@
       var a = num(r.counter_start), b = num(r.counter_end); return b > a ? b - a : 0;
     }, ws, today);
     var ship = raw.ship || [];
-    var ecom = series(ship.filter(function (r) { return isSync(r) && isShipped(r); }), function (r) { return ymd(r.ship_date); }, null, ws, today);
+    var ecomRows = ship.filter(function (r) { return isSync(r) && isShipped(r); });
+    var ecom = series(countedShipRows(ecomRows, function (r) { return ymd(r.ship_date); }), function (r) { return ymd(r.ship_date); }, null, ws, today);
     var retailList = ship.filter(function (r) { return !isSync(r); }).map(function (r, i) {
       return { day: ymd(r.ship_date), key: String(r.po_num || "").trim() || ("row" + (r.id != null ? r.id : i)) };
     }).concat((raw.sps || []).filter(function (r) { return /^856/.test(String(r.doc_type || "")); }).map(function (r, i) {
@@ -504,7 +513,7 @@
       settled(fetchRange("pmac_history", "run_date,dept,total_pkgs", "run_date", from, today), "pmac_history"),
       settled(fetchRange("production_pallets", "prod_date,channel,cases,notes", "prod_date", from, today), "production_pallets"),
       settled(fetchRange("production_days", "prod_date,counter_start,counter_end", "prod_date", from, today), "production_days"),
-      settled(fetchRange("shipping_log", "id,ship_date,entered_by,status,po_num", "ship_date", from, today), "shipping_log"),
+      settled(fetchRange("shipping_log", "id,ship_date,entered_by,status,po_num,recipient,notes", "ship_date", from, today), "shipping_log"),
       settled(fetchRange("sps_transactions", "doc_type,po_number,received_at", "received_at", from, today + "T23:59:59"), "sps_transactions"),
       settled(fetchLatest("mfg_daily", "prod_date", "prod_date"), "mfg_daily latest"),
       settled(fetchLatest("mixing_history", "run_date", "run_date"), "mixing_history latest"),
