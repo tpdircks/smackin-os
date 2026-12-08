@@ -170,7 +170,16 @@
       lot: "Lot",
       bestBy: "Best by",
       closedOn: "Closed",
-      updated: "Last saved {d} by {w}"
+      updated: "Last saved {d} by {w}",
+      hist: "Change history",
+      histLoading: "Loading history...",
+      histNone: "No changes saved yet.",
+      histErr: "Could not load the history. Every save is still kept in the audit log.",
+      histCreated: "Created",
+      histDeleted: "Deleted",
+      histTo: "to",
+      blank: "(blank)",
+      discard: "Close without saving? What you typed will be lost."
     },
     es: {
       title: "Quejas y comentarios",
@@ -359,6 +368,23 @@
     });
     return lines.join("\n");
   }
+  var HIST_SKIP = { updated_at: 1, updated_by: 1, created_at: 1, created_by: 1, id: 1 };
+  function shortVal(v) {
+    if (v == null || v === "") return null;
+    var s = String(v);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return usDate(s);
+    return s.length > 140 ? s.slice(0, 137) + "..." : s;
+  }
+  // Audit rows (public.audit_log) -> plain lines, newest first.
+  // Each: { when, who, action, changes: [{ k, from, to }] }.
+  function histLines(audit) {
+    return (audit || []).slice().sort(function (a, b) { return String(b.changed_at).localeCompare(String(a.changed_at)); }).map(function (a) {
+      var oldR = a.old_row || {}, newR = a.new_row || {};
+      var cols = (a.changed_columns || []).filter(function (k) { return !HIST_SKIP[k]; });
+      var changes = a.action === "update" ? cols.map(function (k) { return { k: k, from: shortVal(oldR[k]), to: shortVal(newR[k]) }; }) : [];
+      return { when: a.changed_at, who: a.operator || a.user_email || a.actor_role || "", action: a.action, changes: changes };
+    }).filter(function (l) { return l.action !== "update" || l.changes.length; });
+  }
   function usDate(iso) {
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
     return m ? m[2] + "/" + m[3] + "/" + m[1] : "";
@@ -500,6 +526,15 @@
     });
   }
 
+  function loadHistory(id) {
+    var c = client();
+    if (!c || !cloudReady()) return Promise.resolve({ error: true });
+    return c.from("audit_log").select("changed_at,action,operator,user_email,actor_role,old_row,new_row,changed_columns")
+      .eq("table_name", TABLE).eq("row_pk", "id=" + id).order("changed_at", { ascending: false }).limit(200)
+      .then(function (r) { return (r && r.error) ? { error: true } : { rows: (r && r.data) || [] }; })
+      .catch(function () { return { error: true }; });
+  }
+
   /* ---------------------------------- UI ---------------------------------- */
   function styleOnce() {
     if (!doc || $("al-style")) return;
@@ -527,7 +562,14 @@
       "#al-root .al-ref{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:340px;overflow-wrap:anywhere}",
       "#al-root .pill.al-prog{background:#E1EEF7;color:#04223B}",
       "#al-root .al-back{position:fixed;inset:0;background:rgba(4,34,59,.4);z-index:10000}",
-      "#al-root .al-drawer{position:fixed;top:0;right:0;height:100vh;width:min(600px,100vw);background:#fff;z-index:10001;overflow:auto;padding:18px 18px 48px;box-shadow:-8px 0 28px rgba(0,0,0,.2)}",
+      "#al-root .al-drawer{position:fixed;top:0;right:0;height:100vh;height:100dvh;width:min(600px,100vw);background:#fff;z-index:10001;overflow:auto;padding:18px 18px 0;box-shadow:-8px 0 28px rgba(0,0,0,.2)}",
+      "#al-root .al-foot{position:sticky;bottom:0;background:#fff;border-top:1px solid #d6dde4;margin:14px -18px 0;padding:10px 18px 14px;z-index:2}",
+      "#al-root .al-foot .al-tools{margin-top:0}",
+      "#al-root .al-foot .al-err{margin:0 0 8px}",
+      "#al-root .al-hist{margin-top:14px;border-top:1px solid #d6dde4;padding-top:6px}",
+      "#al-root .al-hist h3{font-size:14px;margin:6px 0}",
+      "#al-root .al-hist ul{list-style:none;padding:0;margin:0;font-size:13px}",
+      "#al-root .al-hist li{padding:6px 0;border-bottom:1px solid #eef1f4;overflow-wrap:anywhere}",
       "#al-root .al-drawer textarea{min-height:80px}",
       "#al-root .al-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}",
       "#al-root .al-grid .full{grid-column:1 / -1}",
@@ -579,12 +621,45 @@
       '<div class="al-grid">' + FORM[cat].map(function (spec) { return fieldHtml(spec, r, cat); }).join("") + "</div>" +
       '<datalist id="al-dl-channel">' + CHANNELS.map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>" +
       '<datalist id="al-dl-handled">' + HANDLERS.map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>" +
-      (formError ? '<p class="al-err" id="al-err">' + esc(formError) + "</p>" : "") + last +
-      '<div class="al-tools"><button type="button" class="primary" data-al="save"' + (saving ? " disabled" : "") + ">" + esc(tx("save")) + '</button><button type="button" class="ghost" data-al="cancel">' + esc(tx("cancel")) + "</button></div>" +
+      last + (isNew ? "" : '<div class="al-hist" id="al-hist">' + histHtml(r.id, cat) + "</div>") +
+      '<div class="al-foot">' + (formError ? '<p class="al-err" id="al-err">' + esc(formError) + "</p>" : "") +
+      '<div class="al-tools"><button type="button" class="primary" data-al="save"' + (saving ? " disabled" : "") + ">" + esc(tx("save")) + '</button><button type="button" class="ghost" data-al="cancel">' + esc(tx("cancel")) + "</button></div></div>" +
       "</div>";
+  }
+  function fmtWhen(ts) {
+    try { return new Date(ts).toLocaleString("en-US", { timeZone: "America/Denver", month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }) + " MT"; } catch (e) { return String(ts || ""); }
+  }
+  function histHtml(id, cat) {
+    var h = histCache[id];
+    var head = "<h3>" + esc(tx("hist")) + "</h3>";
+    if (!h) return head + '<p class="muted sm">' + esc(tx("histLoading")) + "</p>";
+    if (h.error) return head + '<p class="muted sm">' + esc(tx("histErr")) + "</p>";
+    var lines = histLines(h.rows);
+    if (!lines.length) return head + '<p class="muted sm">' + esc(tx("histNone")) + "</p>";
+    return head + "<ul>" + lines.map(function (l) {
+      var what = l.action === "insert" ? esc(tx("histCreated")) : l.action === "delete" ? esc(tx("histDeleted")) :
+        l.changes.map(function (c) {
+          var lab = c.k === "category" ? tx("f_category") : fieldLabel(c.k, cat);
+          var fmt = function (v, k) { if (v == null) return esc(tx("blank")); if (k === "status") return esc(statusLabel(v)); if (k === "category") return esc(tabLabel(v)); if (k === "complaint_category") return esc(ccatLabel(v)); return esc(v); };
+          return "<b>" + esc(lab) + "</b>: " + fmt(c.from, c.k) + " " + esc(tx("histTo")) + " " + fmt(c.to, c.k);
+        }).join("<br>");
+      return '<li><span class="muted sm">' + esc(fmtWhen(l.when)) + (l.who ? ", " + esc(l.who) : "") + "</span><div>" + what + "</div></li>";
+    }).join("") + "</ul>";
+  }
+  function ensureHistory(id) {
+    if (!id || id === "new" || histCache[id]) return;
+    histCache[id] = null;
+    loadHistory(id).then(function (h) {
+      histCache[id] = h;
+      var box = $("al-hist");
+      var dr = $("al-drawer");
+      if (box && editId === id) box.innerHTML = histHtml(id, dr ? dr.getAttribute("data-cat") : DEFAULT_CAT);
+    });
   }
   var drawerCat = null;
   var drawerDraft = null;
+  var dirty = false;
+  var histCache = {};
   function readForm() {
     var out = {};
     EDIT_FIELDS.forEach(function (k) {
@@ -597,7 +672,12 @@
     if (!$("al-f-category")) out.category = tab;
     return out;
   }
-  function shut() { editId = null; formError = ""; drawerCat = null; drawerDraft = null; }
+  function shut() { editId = null; formError = ""; drawerCat = null; drawerDraft = null; dirty = false; }
+  // Ask before throwing away typed text (backdrop click, Cancel, Escape).
+  function okToClose() {
+    if (!dirty) return true;
+    try { return root.confirm ? root.confirm(tx("discard")) : true; } catch (e) { return true; }
+  }
   function render() {
     if (!doc) return;
     styleOnce();
@@ -709,7 +789,7 @@
     var isNew = editId === "new";
     var opts = { schema: schemaReady };
     var chk = buildRow(values, readEmail(), opts);
-    if (!chk.ok) { formError = tx(chk.msg); keepDraft(values); render(); return; }
+    if (!chk.ok) { formError = tx(chk.msg); keepDraft(values); render(); focusField(chk.msg); return; }
     if (!cloudReady()) { formError = tx("localNote"); keepDraft(values); render(); return; }
     saving = true;
     formError = "";
@@ -722,11 +802,18 @@
         return;
       }
       var savedCat = rowCat(res.row);
+      if (res.row && res.row.id) delete histCache[res.row.id];
       shut();
       if (savedCat !== tab) setTab(savedCat);
       toast(tx("saved"));
       load().then(function () { if (active) render(); });
     });
+  }
+  function focusField(msg) {
+    var id = { needDate: "al-f-received_on", needQuestion: "al-f-question", needCat: "al-f-complaint_category" }[msg];
+    var el = id && $(id);
+    if (!el) return;
+    try { el.scrollIntoView({ block: "center" }); el.focus(); } catch (e) {}
   }
   function keepDraft(values) { drawerDraft = values; drawerCat = values.category || drawerCat; }
   function setTab(k) {
@@ -755,8 +842,8 @@
     var act = t.getAttribute("data-al");
     if (act === "tab") { if (editId != null) return; setTab(t.getAttribute("data-val")); render(); return; }
     if (act === "add") { if (!(schemaReady || tab === DEFAULT_CAT)) return; shut(); editId = "new"; render(); return; }
-    if (act === "edit") { shut(); editId = t.getAttribute("data-id"); render(); return; }
-    if (act === "cancel" || act === "close") { if (saving) return; shut(); render(); return; }
+    if (act === "edit") { shut(); editId = t.getAttribute("data-id"); render(); ensureHistory(editId); return; }
+    if (act === "cancel" || act === "close") { if (saving || !okToClose()) return; shut(); render(); return; }
     if (act === "save") { doSave(); return; }
     if (act === "csv") { exportCsv(); return; }
     if (act === "kpi") { filters.status = t.getAttribute("data-val") || ""; render(); return; }
@@ -765,6 +852,19 @@
   function onChange(e) {
     var t = e.target;
     if (!t || !t.getAttribute || !$("al-root")) return;
+    if (t.id && t.id.indexOf("al-f-") === 0) dirty = true;
+    // Status and Date closed stay in step on screen: Closed fills today, reopening clears it,
+    // and typing a Date closed sets Status to Closed.
+    if (t.id === "al-f-status") {
+      var dc = $("al-f-closed_on");
+      if (dc) dc.value = t.value === "closed" ? (dc.value || todayIso()) : "";
+      return;
+    }
+    if (t.id === "al-f-closed_on") {
+      var st = $("al-f-status");
+      if (st && t.value && st.value !== "closed") st.value = "closed";
+      return;
+    }
     // Moving an entry to another tab inside the drawer: keep what was typed, show that tab's fields.
     if (t.id === "al-f-category" && editId != null) {
       var vals = readForm();
@@ -784,6 +884,7 @@
   }
   function onInput(e) {
     var t = e.target;
+    if (t && t.id && t.id.indexOf("al-f-") === 0) { dirty = true; return; }
     if (!t || t.id !== "al-q") return;
     filters.q = t.value || "";
     render();
@@ -837,6 +938,7 @@
     FORM: FORM,
     rowCat: rowCat,
     tabCounts: tabCounts,
+    histLines: histLines,
     buildRow: buildRow,
     filterRows: filterRows,
     sortRows: sortRows,
@@ -858,7 +960,7 @@
     doc.addEventListener("input", onInput);
     doc.addEventListener("click", leaveIfOther, true);
     doc.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && editId != null && !saving && $("al-root")) { shut(); render(); }
+      if (e.key === "Escape" && editId != null && !saving && $("al-root") && okToClose()) { shut(); render(); }
     });
     ["lang-en", "lang-es", "lang-pt"].forEach(function (id) {
       doc.addEventListener("click", function (e) {
