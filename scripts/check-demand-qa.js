@@ -83,8 +83,10 @@ var incoming = [
 var first = DEMAND.reconcileOpen(existing, incoming, { staged: staged, today: "2026-11-12" });
 assert(first.insert.length === 1 && first.insert[0].po === "NEW", "new PO is inserted");
 assert(first.update.length === 1 && first.update[0].id === "b" && first.update[0].bags === 144, "quantity update");
-assert(first.close.length === 1 && first.close[0].id === "gone" && first.close[0].notes.indexOf("[[CLOSED:2026-11-12:not-live-sps-open]]") >= 0, "missing open row closes with the note");
+assert(first.close.length === 0, "a missing open row stays open");
+assert(first.review && first.review.some(function (r) { return r.id === "gone" && r.status === "Open"; }), "missing open row is returned for review");
 assert(!first.close.some(function (c) { return c.po === "3942350"; }), "staged PO is not closed");
+assert(first.review.some(function (r) { return r.id === "a"; }), "staged PO missing from the file stays in review");
 assert(!first.close.some(function (c) { return c.id === "t"; }), "test rows are left alone");
 var after = existing.map(function (row) { return Object.assign({}, row); });
 after.forEach(function (row) {
@@ -138,7 +140,7 @@ assert(oldTile.indexOf("SPS feed") >= 0, "the old quiet helper still renders for
 var app = read("app.js");
 assert(app.indexOf("MAKE_PLAN.scheduleView(MAKE_PLAN.fromDb(DB))") >= 0, "Schedule uses Make Plan");
 assert(app.indexOf("toProduce * 72") < 0, "schedule no longer multiplies every pack by 72");
-assert(app.indexOf("reconcileDemandOpen") >= 0 && app.indexOf("not-live-sps-open") >= 0, "import reconciles with the close note");
+assert(app.indexOf("reconcileDemandOpen") >= 0 && app.indexOf("left Open") >= 0 && app.indexOf("blank-DC duplicate") >= 0, "import explains that a dropped PO stays open for review");
 assert(app.indexOf("Forecast vs Target is paused") >= 0 && app.indexOf("Troy Dircks") >= 0, "forecast card is paused");
 assert(read("dept-homes.js").indexOf("Paused. Owner Troy Dircks") >= 0, "home card says the forecast is paused");
 ["viewDemandBoard", "viewDemandImport", "viewEcomDemand", "viewForecastVsTarget", "viewMakePlan", "viewOrders", "viewHome"].forEach(function (name) {
@@ -146,7 +148,7 @@ assert(read("dept-homes.js").indexOf("Paused. Owner Troy Dircks") >= 0, "home ca
 });
 assert(read("make-plan.js").indexOf(".insert(") < 0 && read("make-plan.js").indexOf(".delete(") < 0, "plan still does not write");
 assert(read("po-lines.js").indexOf('"troy.dircks@smackinsnacks.com"') >= 0, "editors unchanged");
-assert(read("scripts/sps-ui-load.js").indexOf("--apply") >= 0 && read("scripts/sps-ui-load.js").indexOf("not-live-sps-open") >= 0, "daily load steps are in the script");
+assert(read("scripts/sps-ui-load.js").indexOf("--apply") >= 0 && read("scripts/sps-ui-load.js").indexOf("reviewRows") >= 0 && read("scripts/sps-ui-load.js").indexOf("stays Open") >= 0, "daily load lists rows left open for review");
 
 function serve() {
   var http = require("http");
@@ -201,7 +203,7 @@ function installFake() {
 async function smoke() {
   var playwright;
   try { playwright = require("playwright-core"); }
-  catch (e) { assert(false, "playwright-core is installed"); return; }
+  catch (e) { console.log("skip browser smoke: playwright-core is not installed"); return; }
   var server = serve();
   await new Promise(function (resolve) { server.listen(0, "127.0.0.1", resolve); });
   var port = server.address().port;
@@ -244,7 +246,7 @@ async function smoke() {
   assert(forecast.indexOf("paused") >= 0 && forecast.indexOf("Troy Dircks") >= 0, "forecast tab is labeled paused");
   await page.evaluate(function () { window.UI_go("demandimport"); });
   var imp = await page.locator("#view").innerText();
-  assert(imp.indexOf("not-live-sps-open") >= 0, "import explains the close note");
+  assert(imp.indexOf("stays Open") >= 0 && imp.indexOf("review") >= 0, "import explains that a dropped PO stays open for review");
   assert(!errors.length, "no page errors: " + errors.join(" | "));
   await browser.close();
   server.close();

@@ -684,6 +684,14 @@
     if (kind === "seed4" && isVarietyFourPack(desc)) {
       return { flavor: "Variety Pack", code: FLAVOR_CODES["Variety Pack"], cases: qty, bags: 0, components: true, packQty: qty, pack: "seed4" };
     }
+    // KeHE "6VAR 48PC" is one display of 48 bags. PackValue on the feed is 1,
+    // and using that pack counted the display as 1 bag.
+    if (/6\s*-?\s*var/i.test(desc) && /48\s*pc/i.test(desc)) {
+      return {
+        flavor: "Variety Pack", code: FLAVOR_CODES["Variety Pack"],
+        cases: qty, bags: qty * 48, components: false, pack: "seed4"
+      };
+    }
     if (kind === "bucket15") {
       var units = qty;
       var eachBags = /each|^ea$|\bea\b/i.test(uom);
