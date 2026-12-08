@@ -213,8 +213,11 @@ window.DB = (function () {
         row = { item_id, location, qty: 0, lot, expires_on: lotExpMemo[memoKey] || null };
         cache.stock.push(row);
       }
-      row.qty = Number(row.qty) + d;
-      if (row.qty <= 0) cache.stock = cache.stock.filter(r => r !== row);
+      const prior = Number(row.qty);
+      row.qty = prior + d;
+      // Same rule as fn_apply_delta (v338): keep a count-correction row that was
+      // already negative; delete an empty row or a positive row picked below zero.
+      if (row.qty === 0 || (row.qty < 0 && prior >= 0)) cache.stock = cache.stock.filter(r => r !== row);
     },
     addLog(entry) { cache.log.unshift(entry); if (cache.log.length > 500) cache.log.pop(); },
     reset() { try { localStorage.removeItem(KEY); } catch (e) {} this.loadOrSeed(); }
