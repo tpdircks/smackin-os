@@ -1,11 +1,18 @@
 /* ============================================================================
-   Allergen log (allergen-log.js)
-   Quality screen: every customer or internal allergen question or complaint,
-   who handled it, its status, and the approved solution.
-   Table: public.allergen_log (supabase/migrations/20261207120000_allergen_log.sql).
+   Complaints and feedback (allergen-log.js)
+   Quality screen with three tabs on one table, public.allergen_log:
+     Complaints         Ken Tschanz's SQF complaint log (product, lot, best-by,
+                        where bought, incident date, category, investigation,
+                        root cause, corrective action, response, closed date).
+     Allergen questions Customer allergen questions and internal allergen rulings.
+     Other feedback     General customer questions and other feedback.
+   The category column picks the tab
+   (supabase/migrations/20261208150000_feedback_tabs.sql). Until that column
+   exists, every row shows under Allergen questions and the other two tabs say
+   they need the database update and do not save.
    Open RLS like the other plant tables. Writes go through the signed-in session
-   so the audit trail records who changed a row. Add and edit save to Supabase;
-   a browser that is not on the cloud database cannot save and says so.
+   so the audit trail records who changed a row. A browser that is not on the
+   cloud database cannot save and says so.
    Loaded before dept-homes.js so Back can wrap ALLERGENLOG.open.
    Pure helpers are exported for scripts/check-allergen-log.js.
    ========================================================================== */
@@ -15,15 +22,63 @@
   var TABLE = "allergen_log";
   var STATUSES = ["open", "in_progress", "answered", "closed"];
   var TYPES = ["customer", "internal", "supplier", "other"];
-  var CHANNELS = ["CX ticket (email)", "CX ticket (Instagram DM)", "Email", "Phone", "Email (internal)", "In person", "Other"];
+  var CATEGORIES = ["complaint", "allergen_question", "other_feedback"];
+  var DEFAULT_CAT = "allergen_question";
+  var COMPLAINT_CATS = ["foreign_material", "quality", "allergen_reaction", "illness", "packaging", "other"];
+  var CHANNELS = ["CX ticket (email)", "CX ticket (Instagram DM)", "CX ticket (Facebook)", "Email", "Phone", "Retailer / distributor", "Email (internal)", "In person", "Other"];
   var HANDLERS = ["Ken Tschanz", "Monica Smith", "Brittney Christensen", "Troy Dircks", "Brian Waddick"];
   var STATUS_RANK = { open: 0, in_progress: 1, answered: 2, closed: 3 };
-  var EDIT_FIELDS = ["received_on", "escalated_on", "entry_type", "channel", "ticket_no", "customer", "product", "allergen", "question", "handled_by", "status", "solution", "source_ref", "notes"];
+  var LEGACY_FIELDS = ["received_on", "escalated_on", "entry_type", "channel", "ticket_no", "customer", "product", "allergen", "question", "handled_by", "status", "solution", "source_ref", "notes"];
+  var NEW_FIELDS = ["category", "lot_code", "best_by", "purchase_location", "incident_date", "complaint_category", "investigation", "root_cause", "corrective_action", "closed_on"];
+  var EDIT_FIELDS = LEGACY_FIELDS.concat(NEW_FIELDS);
+  var DATE_FIELDS = { received_on: 1, escalated_on: 1, best_by: 1, incident_date: 1, closed_on: 1 };
+
+  // Drawer fields per tab, in order. full = spans both columns.
+  var FORM = {
+    complaint: [
+      ["category", "sel"], ["status", "sel"],
+      ["received_on", "date"], ["incident_date", "date"],
+      ["complaint_category", "sel"], ["channel", "text"],
+      ["ticket_no", "text"], ["handled_by", "text"],
+      ["customer", "text", 1], ["purchase_location", "text", 1],
+      ["product", "text", 1], ["lot_code", "text"], ["best_by", "date"],
+      ["allergen", "text", 1],
+      ["question", "area", 1], ["investigation", "area", 1], ["root_cause", "area", 1],
+      ["corrective_action", "area", 1], ["solution", "area", 1],
+      ["closed_on", "date"], ["escalated_on", "date"],
+      ["source_ref", "area", 1], ["notes", "area", 1]
+    ],
+    allergen_question: [
+      ["category", "sel"], ["status", "sel"],
+      ["received_on", "date"], ["escalated_on", "date"],
+      ["entry_type", "sel"], ["channel", "text"],
+      ["ticket_no", "text"], ["handled_by", "text"],
+      ["customer", "text", 1], ["product", "text"], ["allergen", "text"],
+      ["question", "area", 1], ["solution", "area", 1],
+      ["closed_on", "date"], ["lot_code", "text"],
+      ["source_ref", "area", 1], ["notes", "area", 1]
+    ],
+    other_feedback: [
+      ["category", "sel"], ["status", "sel"],
+      ["received_on", "date"], ["entry_type", "sel"],
+      ["channel", "text"], ["ticket_no", "text"],
+      ["customer", "text", 1], ["product", "text"], ["handled_by", "text"],
+      ["question", "area", 1], ["solution", "area", 1],
+      ["closed_on", "date"],
+      ["source_ref", "area", 1], ["notes", "area", 1]
+    ]
+  };
 
   var I18N = {
     en: {
-      title: "Allergen log",
-      hint: "Every allergen question or complaint from customers or inside the plant: who asked, product, allergen, who handled it, status, and the approved answer. Ken Tschanz tracks complaints. Monica Smith and Brittney Christensen own the allergen answers. If the allergen status of an item is not known, leave the solution blank and note: ask Brittney.",
+      title: "Complaints and feedback",
+      tab_complaint: "Complaints",
+      tab_allergen_question: "Allergen questions",
+      tab_other_feedback: "Other feedback",
+      hint_complaint: "SQF complaint log. Use this tab when a customer reports a problem with a product they bought: foreign material, quality, an allergic reaction, illness, or packaging. Ken Tschanz owns this tab. Record the lot code and best-by from the bag whenever the customer can give them. Close an entry only after the corrective action and the response to the customer are filled in.",
+      hint_allergen_question: "Allergen questions from customers, plus internal allergen rulings. A question is not a complaint. If the customer reports a reaction or a problem with a product they bought, move the entry to Complaints. Monica Smith and Brittney Christensen own the allergen answers. If the allergen status of an item is not known, leave the answer blank and note: ask Brittney.",
+      hint_other_feedback: "General customer questions and other feedback that is not an allergen question and not a complaint, such as ingredient, nutrition, where to buy, or flavor requests.",
+      needDb: "This tab needs a one-time database update before it can save. Ask Troy.",
       add: "Add entry",
       edit: "Edit",
       save: "Save",
@@ -32,40 +87,71 @@
       status: "Status",
       allStatus: "All statuses",
       openWork: "Not closed",
-      type: "Type",
-      allTypes: "All types",
-      search: "Search ticket, customer, product, allergen, text",
+      type: "From",
+      allTypes: "Everyone",
+      ccatFilter: "Complaint category",
+      allCcat: "All categories",
+      search: "Search ticket, customer, product, lot, allergen, text",
       sort: "Sort",
       sDate: "Received, newest first",
       sDateOld: "Received, oldest first",
       sStatus: "Status, open first",
       sProduct: "Product",
       sAllergen: "Allergen",
+      f_category: "Tab",
+      f_status: "Status",
+      f_received_on: "Date received",
+      f_escalated_on: "Date sent to Quality",
+      f_entry_type: "From",
+      f_channel: "How it came in",
+      f_ticket_no: "Ticket #",
+      f_customer: "Customer name and contact",
+      f_product: "Product / flavor / size",
+      f_allergen: "Allergen",
+      f_question: "Question or feedback",
+      f_handled_by: "Handled by",
+      f_solution: "Answer / response",
+      f_source_ref: "Source link or reference",
+      f_notes: "Notes",
+      f_lot_code: "Lot code",
+      f_best_by: "Best-by date",
+      f_purchase_location: "Where bought (store, city, online order #)",
+      f_incident_date: "Date of incident",
+      f_complaint_category: "Complaint category",
+      f_investigation: "Investigation (what we checked)",
+      f_root_cause: "Root cause",
+      f_corrective_action: "Corrective action",
+      f_closed_on: "Date closed",
+      c_question: "Complaint details (what the customer said happened)",
+      c_solution: "Response to customer",
+      a_question: "Question",
+      a_solution: "Approved answer",
       received: "Received",
       escalated: "To Quality",
-      channel: "Source",
-      ticket: "Ticket #",
       customer: "Customer / source",
-      product: "Product / flavor",
+      product: "Product",
       allergen: "Allergen",
-      question: "Question or complaint",
+      question: "Question or feedback",
+      complaintCol: "Complaint",
       handled: "Handled by",
-      solution: "Solution / approved answer",
-      sourceRef: "Source link or reference",
-      notes: "Notes",
-      noSolution: "No solution yet",
+      solution: "Answer / response",
+      actionCol: "Corrective action / response",
+      noSolution: "No answer yet",
       showing: "Showing {n} of {t}",
       empty: "No entries match these filters.",
-      loading: "Loading allergen log...",
-      cloudErr: "Could not load the allergen log.",
+      loading: "Loading...",
+      cloudErr: "Could not load the log.",
       localNote: "This browser is not on the shared cloud database, so entries cannot be saved here.",
       saved: "Saved",
       saveErr: "Could not save",
-      needQuestion: "Enter the question or complaint.",
+      needQuestion: "Enter the question, feedback, or complaint details.",
       needDate: "Enter the date received.",
-      newTitle: "New allergen entry",
-      editTitle: "Edit allergen entry",
+      needCat: "Pick a complaint category.",
+      badDate: "A date field is not a real date.",
+      newTitle: "New entry",
+      editTitle: "Edit entry",
       exportCsv: "Export CSV",
+      openCount: "{n} not closed",
       stOpen: "Open",
       stProg: "In progress",
       stAns: "Answered",
@@ -74,33 +160,36 @@
       tInternal: "Internal",
       tSupplier: "Supplier",
       tOther: "Other",
-      updated: "Last saved {d} by {w}",
-      pick: "Pick or type"
+      cc_foreign_material: "Foreign material",
+      cc_quality: "Quality (taste, texture, stale, seasoning)",
+      cc_allergen_reaction: "Allergen reaction",
+      cc_illness: "Illness",
+      cc_packaging: "Packaging (seal, leak, label, weight)",
+      cc_other: "Other",
+      pickOne: "Pick one",
+      lot: "Lot",
+      bestBy: "Best by",
+      closedOn: "Closed",
+      updated: "Last saved {d} by {w}"
     },
     es: {
-      title: "Registro de alergenos",
+      title: "Quejas y comentarios",
+      tab_complaint: "Quejas", tab_allergen_question: "Preguntas de alergenos", tab_other_feedback: "Otros comentarios",
       add: "Agregar", edit: "Editar", save: "Guardar", cancel: "Cancelar", close: "Cerrar",
-      status: "Estado", allStatus: "Todos los estados", openWork: "No cerrados", type: "Tipo", allTypes: "Todos los tipos",
-      search: "Buscar ticket, cliente, producto, alergeno, texto", sort: "Ordenar",
-      sDate: "Recibido, mas nuevo primero", sDateOld: "Recibido, mas antiguo primero", sStatus: "Estado, abiertos primero", sProduct: "Producto", sAllergen: "Alergeno",
-      received: "Recibido", escalated: "A Calidad", channel: "Fuente", ticket: "Ticket #", customer: "Cliente / fuente", product: "Producto / sabor", allergen: "Alergeno",
-      question: "Pregunta o queja", handled: "Atendido por", solution: "Solucion / respuesta aprobada", sourceRef: "Enlace o referencia", notes: "Notas",
-      noSolution: "Sin solucion aun", showing: "Mostrando {n} de {t}", empty: "Ninguna entrada coincide.", loading: "Cargando registro...",
-      saved: "Guardado", saveErr: "No se pudo guardar", needQuestion: "Escriba la pregunta o queja.", needDate: "Escriba la fecha de recibido.",
-      newTitle: "Nueva entrada de alergeno", editTitle: "Editar entrada de alergeno", exportCsv: "Exportar CSV",
+      status: "Estado", allStatus: "Todos los estados", openWork: "No cerrados", search: "Buscar ticket, cliente, producto, lote, alergeno, texto", sort: "Ordenar",
+      received: "Recibido", product: "Producto", allergen: "Alergeno", handled: "Atendido por", complaintCol: "Queja",
+      f_lot_code: "Lote", f_best_by: "Consumir antes de", f_complaint_category: "Tipo de queja", f_corrective_action: "Accion correctiva", f_root_cause: "Causa raiz", f_investigation: "Investigacion", f_closed_on: "Fecha de cierre",
+      saved: "Guardado", saveErr: "No se pudo guardar", newTitle: "Nueva entrada", editTitle: "Editar entrada", exportCsv: "Exportar CSV",
       stOpen: "Abierto", stProg: "En proceso", stAns: "Respondido", stClosed: "Cerrado", tCustomer: "Cliente", tInternal: "Interno", tSupplier: "Proveedor", tOther: "Otro"
     },
     pt: {
-      title: "Registro de alergenicos",
+      title: "Reclamacoes e feedback",
+      tab_complaint: "Reclamacoes", tab_allergen_question: "Perguntas de alergenicos", tab_other_feedback: "Outros feedbacks",
       add: "Adicionar", edit: "Editar", save: "Salvar", cancel: "Cancelar", close: "Fechar",
-      status: "Status", allStatus: "Todos os status", openWork: "Nao fechados", type: "Tipo", allTypes: "Todos os tipos",
-      search: "Buscar ticket, cliente, produto, alergenico, texto", sort: "Ordenar",
-      sDate: "Recebido, mais novo primeiro", sDateOld: "Recebido, mais antigo primeiro", sStatus: "Status, abertos primeiro", sProduct: "Produto", sAllergen: "Alergenico",
-      received: "Recebido", escalated: "Para Qualidade", channel: "Fonte", ticket: "Ticket #", customer: "Cliente / fonte", product: "Produto / sabor", allergen: "Alergenico",
-      question: "Pergunta ou reclamacao", handled: "Tratado por", solution: "Solucao / resposta aprovada", sourceRef: "Link ou referencia", notes: "Notas",
-      noSolution: "Sem solucao ainda", showing: "Mostrando {n} de {t}", empty: "Nenhuma entrada combina.", loading: "Carregando registro...",
-      saved: "Salvo", saveErr: "Nao foi possivel salvar", needQuestion: "Digite a pergunta ou reclamacao.", needDate: "Digite a data de recebimento.",
-      newTitle: "Nova entrada de alergenico", editTitle: "Editar entrada de alergenico", exportCsv: "Exportar CSV",
+      status: "Status", allStatus: "Todos os status", openWork: "Nao fechados", search: "Buscar ticket, cliente, produto, lote, alergenico, texto", sort: "Ordenar",
+      received: "Recebido", product: "Produto", allergen: "Alergenico", handled: "Tratado por", complaintCol: "Reclamacao",
+      f_lot_code: "Lote", f_best_by: "Validade", f_complaint_category: "Tipo de reclamacao", f_corrective_action: "Acao corretiva", f_root_cause: "Causa raiz", f_investigation: "Investigacao", f_closed_on: "Data de fechamento",
+      saved: "Salvo", saveErr: "Nao foi possivel salvar", newTitle: "Nova entrada", editTitle: "Editar entrada", exportCsv: "Exportar CSV",
       stOpen: "Aberto", stProg: "Em andamento", stAns: "Respondido", stClosed: "Fechado", tCustomer: "Cliente", tInternal: "Interno", tSupplier: "Fornecedor", tOther: "Outro"
     }
   };
@@ -114,9 +203,12 @@
   var saving = false;
   var formError = "";
   var editId = null; // row id, "new", or null
-  var filters = { status: "", type: "", q: "", openOnly: false };
+  var schemaReady = false;
+  var tab = "complaint";
+  var filters = { status: "", type: "", ccat: "", q: "", openOnly: false };
   var sortKey = "status";
   var email = "";
+  try { var savedTab = root.localStorage && root.localStorage.getItem("smk-al-tab"); if (CATEGORIES.indexOf(savedTab) >= 0) tab = savedTab; } catch (e0) {}
 
   /* ----------------------------- pure helpers ---------------------------- */
   function clean(v) {
@@ -130,19 +222,41 @@
   function isIsoDate(s) {
     return /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")) && !isNaN(Date.parse(s + "T00:00:00Z"));
   }
+  function todayIso() {
+    var d = new Date();
+    var p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  }
+  function rowCat(r) {
+    return r && CATEGORIES.indexOf(r.category) >= 0 ? r.category : DEFAULT_CAT;
+  }
   // Build the DB row from form values. Returns { ok, row } or { ok:false, msg }.
-  function buildRow(src, who) {
+  // opts.schema false = the category columns are not in the database yet:
+  // only Allergen questions can save, and only the original columns are sent.
+  function buildRow(src, who, opts) {
     var d = src || {};
+    var schema = !(opts && opts.schema === false);
+    var cat = CATEGORIES.indexOf(d.category) >= 0 ? d.category : DEFAULT_CAT;
+    if (!schema && cat !== DEFAULT_CAT) return { ok: false, msg: "needDb" };
     var received = clean(d.received_on);
     if (!isIsoDate(received)) return { ok: false, msg: "needDate" };
     var question = clean(d.question);
     if (!question) return { ok: false, msg: "needQuestion" };
-    var esc = clean(d.escalated_on);
+    var dates = {};
+    var bad = false;
+    ["escalated_on", "best_by", "incident_date", "closed_on"].forEach(function (k) {
+      var v = clean(d[k]);
+      if (v && !isIsoDate(v)) bad = true;
+      dates[k] = isIsoDate(v) ? v : null;
+    });
+    if (bad && schema) return { ok: false, msg: "badDate" };
+    var ccat = COMPLAINT_CATS.indexOf(d.complaint_category) >= 0 ? d.complaint_category : null;
+    if (cat === "complaint" && !ccat) return { ok: false, msg: "needCat" };
     var status = STATUSES.indexOf(d.status) >= 0 ? d.status : "open";
     var type = TYPES.indexOf(d.entry_type) >= 0 ? d.entry_type : "customer";
     var row = {
       received_on: received,
-      escalated_on: isIsoDate(esc) ? esc : null,
+      escalated_on: dates.escalated_on,
       entry_type: type,
       channel: orNull(d.channel),
       ticket_no: orNull(d.ticket_no),
@@ -158,17 +272,34 @@
       updated_by: who ? String(who).slice(0, 80) : "smackin-os",
       updated_at: new Date().toISOString()
     };
+    if (schema) {
+      row.category = cat;
+      row.lot_code = orNull(d.lot_code);
+      row.best_by = dates.best_by;
+      row.purchase_location = orNull(d.purchase_location);
+      row.incident_date = dates.incident_date;
+      row.complaint_category = cat === "complaint" ? ccat : null;
+      row.investigation = orNull(d.investigation);
+      row.root_cause = orNull(d.root_cause);
+      row.corrective_action = orNull(d.corrective_action);
+      // Closed date: filled with today when the entry is closed, cleared when reopened.
+      row.closed_on = status === "closed" ? (dates.closed_on || todayIso()) : null;
+    }
     return { ok: true, row: row };
   }
   function haystack(r) {
-    return [r.ticket_no, r.customer, r.product, r.allergen, r.question, r.handled_by, r.solution, r.channel, r.notes, r.source_ref].join(" ").toLowerCase();
+    return [r.ticket_no, r.customer, r.product, r.allergen, r.question, r.handled_by, r.solution, r.channel, r.notes, r.source_ref,
+      r.lot_code, r.purchase_location, r.investigation, r.root_cause, r.corrective_action, r.complaint_category].join(" ").toLowerCase();
   }
   function filterRows(list, f) {
     var q = clean(f && f.q).toLowerCase();
     return (list || []).filter(function (r) {
-      if (f && f.status && r.status !== f.status) return false;
+      if (f && f.category && rowCat(r) !== f.category) return false;
+      if (f && f.status === "__open" && r.status === "closed") return false;
+      if (f && f.status && f.status !== "__open" && r.status !== f.status) return false;
       if (f && f.openOnly && r.status === "closed") return false;
       if (f && f.type && r.entry_type !== f.type) return false;
+      if (f && f.ccat && r.complaint_category !== f.ccat) return false;
       if (q && haystack(r).indexOf(q) < 0) return false;
       return true;
     });
@@ -201,16 +332,30 @@
     });
     return c;
   }
+  // Not-closed count per tab, for the tab buttons.
+  function tabCounts(list) {
+    var c = { complaint: { total: 0, notClosed: 0 }, allergen_question: { total: 0, notClosed: 0 }, other_feedback: { total: 0, notClosed: 0 } };
+    (list || []).forEach(function (r) {
+      var k = c[rowCat(r)];
+      k.total++;
+      if (r.status !== "closed") k.notClosed++;
+    });
+    return c;
+  }
   function csvCell(v) {
     var s = String(v == null ? "" : v);
     if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
-  function toCsv(list) {
-    var head = ["Date received", "To Quality", "Type", "Source", "Ticket #", "Customer / source", "Product", "Allergen", "Question or complaint", "Handled by", "Status", "Solution", "Source reference", "Notes"];
-    var lines = [head.map(csvCell).join(",")];
+  var CSV_COLS = {
+    base: [["Date received", "received_on"], ["To Quality", "escalated_on"], ["Tab", "category"], ["Type", "entry_type"], ["Source", "channel"], ["Ticket #", "ticket_no"], ["Customer / source", "customer"], ["Product", "product"], ["Allergen", "allergen"], ["Question or complaint", "question"], ["Handled by", "handled_by"], ["Status", "status"], ["Solution", "solution"], ["Date closed", "closed_on"], ["Source reference", "source_ref"], ["Notes", "notes"]],
+    complaint: [["Date received", "received_on"], ["Date of incident", "incident_date"], ["Complaint category", "complaint_category"], ["Source", "channel"], ["Ticket #", "ticket_no"], ["Customer", "customer"], ["Where bought", "purchase_location"], ["Product", "product"], ["Lot code", "lot_code"], ["Best by", "best_by"], ["Allergen", "allergen"], ["Complaint details", "question"], ["Handled by", "handled_by"], ["Investigation", "investigation"], ["Root cause", "root_cause"], ["Corrective action", "corrective_action"], ["Response to customer", "solution"], ["Status", "status"], ["Date closed", "closed_on"], ["Source reference", "source_ref"], ["Notes", "notes"]]
+  };
+  function toCsv(list, cat) {
+    var cols = cat === "complaint" ? CSV_COLS.complaint : CSV_COLS.base;
+    var lines = [cols.map(function (c) { return csvCell(c[0]); }).join(",")];
     (list || []).forEach(function (r) {
-      lines.push([r.received_on, r.escalated_on, r.entry_type, r.channel, r.ticket_no, r.customer, r.product, r.allergen, r.question, r.handled_by, r.status, r.solution, r.source_ref, r.notes].map(csvCell).join(","));
+      lines.push(cols.map(function (c) { return csvCell(c[1] === "category" ? rowCat(r) : r[c[1]]); }).join(","));
     });
     return lines.join("\n");
   }
@@ -287,6 +432,13 @@
   function typeLabel(t) {
     return tx({ customer: "tCustomer", internal: "tInternal", supplier: "tSupplier", other: "tOther" }[t] || "tOther");
   }
+  function ccatLabel(c) { return c ? tx("cc_" + c) : ""; }
+  function tabLabel(c) { return tx("tab_" + c); }
+  function fieldLabel(k, cat) {
+    if (k === "question") return tx(cat === "complaint" ? "c_question" : cat === "allergen_question" ? "a_question" : "f_question");
+    if (k === "solution") return tx(cat === "complaint" ? "c_solution" : cat === "allergen_question" ? "a_solution" : "f_solution");
+    return tx("f_" + k);
+  }
   function pillClass(s) {
     if (s === "closed") return "ok";
     if (s === "answered") return "low";
@@ -307,7 +459,13 @@
       loadError = "";
       return Promise.resolve(rows);
     }
-    return c.from(TABLE).select("*").order("received_on", { ascending: false }).limit(2000).then(function (res) {
+    // Probe for the category column first, so the screen knows which tabs can save.
+    var probe = c.from(TABLE).select("id,category").limit(1).then(function (r) {
+      schemaReady = !(r && r.error);
+    }).catch(function () { schemaReady = false; });
+    return probe.then(function () {
+      return c.from(TABLE).select("*").order("received_on", { ascending: false }).limit(2000);
+    }).then(function (res) {
       if (res && res.error) throw new Error(res.error.message || "read failed");
       rows = (res && res.data) || [];
       loaded = true;
@@ -321,8 +479,8 @@
     });
   }
   // Insert (id null) or update. Resolves { ok, row, msg }.
-  function saveRow(id, values, who, clientOverride) {
-    var built = buildRow(values, who);
+  function saveRow(id, values, who, clientOverride, opts) {
+    var built = buildRow(values, who, opts);
     if (!built.ok) return Promise.resolve({ ok: false, msg: built.msg });
     var c = clientOverride || client();
     if (!c) return Promise.resolve({ ok: false, msg: "localNote" });
@@ -348,6 +506,10 @@
     var s = doc.createElement("style");
     s.id = "al-style";
     s.textContent = [
+      "#al-root .al-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 2px}",
+      "#al-root .al-tabs button{border:2px solid #04223B;background:#fff;color:#04223B;border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer;font-family:inherit;font-size:14px}",
+      "#al-root .al-tabs button.on{background:#04223B;color:#fff}",
+      "#al-root .al-tabs button small{font-weight:600;opacity:.8;margin-left:6px}",
       "#al-root .al-kpis{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}",
       "#al-root .al-kpis button{flex:1;min-width:110px;text-align:left;border:0;border-radius:10px;padding:12px 14px;background:#04223B;color:#fff;cursor:pointer;font-family:inherit}",
       "#al-root .al-kpis button strong{display:block;font-size:22px;font-weight:800}",
@@ -362,15 +524,15 @@
       "#al-root table{font-size:13px}",
       "#al-root td{vertical-align:top}",
       "#al-root .al-clip{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;min-width:200px;max-width:340px;white-space:pre-wrap}",
-      "#al-root .al-ref{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:340px}",
+      "#al-root .al-ref{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:340px;overflow-wrap:anywhere}",
       "#al-root .pill.al-prog{background:#E1EEF7;color:#04223B}",
       "#al-root .al-back{position:fixed;inset:0;background:rgba(4,34,59,.4);z-index:10000}",
-      "#al-root .al-drawer{position:fixed;top:0;right:0;height:100vh;width:min(560px,100vw);background:#fff;z-index:10001;overflow:auto;padding:18px 18px 48px;box-shadow:-8px 0 28px rgba(0,0,0,.2)}",
-      "#al-root .al-drawer textarea{min-height:90px}",
+      "#al-root .al-drawer{position:fixed;top:0;right:0;height:100vh;width:min(600px,100vw);background:#fff;z-index:10001;overflow:auto;padding:18px 18px 48px;box-shadow:-8px 0 28px rgba(0,0,0,.2)}",
+      "#al-root .al-drawer textarea{min-height:80px}",
       "#al-root .al-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}",
       "#al-root .al-grid .full{grid-column:1 / -1}",
       "#al-root .al-err{color:#B52024;font-weight:700;margin:8px 0}",
-      "#al-root .al-ref{overflow-wrap:anywhere}",
+      "#al-root .al-warn{background:#FFF4E0;border-left:4px solid #E39412;padding:8px 12px;border-radius:6px}",
       "#al-root td.al-wide{min-width:220px}",
       "#al-root th button{all:unset;cursor:pointer;font-weight:800}"
     ].join("");
@@ -379,108 +541,140 @@
   function opt(value, label, current) {
     return '<option value="' + esc(value) + '"' + (value === current ? " selected" : "") + ">" + esc(label) + "</option>";
   }
-  function field(id, label, value, extra) {
-    return "<div" + (extra && extra.full ? ' class="full"' : "") + "><label for=\"" + id + "\">" + esc(label) + "</label>" + extra.html(value) + "</div>";
-  }
-  function input(id, type, list) {
-    return { html: function (v) { return '<input id="' + id + '" type="' + type + '" value="' + esc(v || "") + '" autocomplete="off"' + (list ? ' list="' + list + '"' : "") + ">"; } };
-  }
-  function area(id, full) {
-    return { full: full, html: function (v) { return '<textarea id="' + id + '">' + esc(v || "") + "</textarea>"; } };
+  function fieldHtml(spec, r, cat) {
+    var k = spec[0], kind = spec[1], full = spec[2];
+    var id = "al-f-" + k;
+    var v = r[k] == null ? "" : String(r[k]);
+    var ctl;
+    if (kind === "sel") {
+      var list, lab, blank = false;
+      if (k === "category") { list = schemaReady ? CATEGORIES : [cat]; lab = tabLabel; }
+      else if (k === "status") { list = STATUSES; lab = statusLabel; }
+      else if (k === "entry_type") { list = TYPES; lab = typeLabel; }
+      else { list = COMPLAINT_CATS; lab = ccatLabel; blank = true; }
+      ctl = '<select id="' + id + '">' + (blank ? opt("", tx("pickOne"), v) : "") + list.map(function (x) { return opt(x, lab(x), v); }).join("") + "</select>";
+    } else if (kind === "area") {
+      ctl = '<textarea id="' + id + '">' + esc(v) + "</textarea>";
+    } else {
+      var dl = k === "channel" ? ' list="al-dl-channel"' : k === "handled_by" ? ' list="al-dl-handled"' : "";
+      ctl = '<input id="' + id + '" type="' + (kind === "date" ? "date" : "text") + '" value="' + esc(v) + '" autocomplete="off"' + dl + ">";
+    }
+    var req = (k === "received_on" || k === "question" || (k === "complaint_category" && cat === "complaint")) ? " *" : "";
+    return "<div" + (full ? ' class="full"' : "") + '><label for="' + id + '">' + esc(fieldLabel(k, cat)) + req + "</label>" + ctl + "</div>";
   }
   function drawerHtml() {
     if (editId == null) return "";
     var isNew = editId === "new";
-    var r = isNew ? { received_on: todayIso(), entry_type: "customer", status: "open", handled_by: "Ken Tschanz" } : (findRow(editId) || null);
+    var r = isNew ? { received_on: todayIso(), category: tab, entry_type: "customer", status: "open", handled_by: tab === "allergen_question" ? "" : "Ken Tschanz" } : findRow(editId);
     if (!r) return "";
-    var statusOpts = STATUSES.map(function (s) { return opt(s, statusLabel(s), r.status); }).join("");
-    var typeOpts = TYPES.map(function (t) { return opt(t, typeLabel(t), r.entry_type); }).join("");
+    r = Object.assign({}, r, { category: rowCat(r) });
+    // A pending tab switch inside the drawer re-renders with that tab's fields.
+    if (drawerCat && CATEGORIES.indexOf(drawerCat) >= 0) r.category = drawerCat;
+    if (drawerDraft) Object.keys(drawerDraft).forEach(function (k) { if (k !== "category") r[k] = drawerDraft[k]; });
+    var cat = r.category;
     var last = (!isNew && r.updated_at) ? '<p class="muted sm">' + esc(tx("updated").replace("{d}", String(r.updated_at).slice(0, 10)).replace("{w}", r.updated_by || "")) + "</p>" : "";
-    return '<div class="al-back" data-al="close"></div><div class="al-drawer" id="al-drawer">' +
-      "<h2>" + esc(tx(isNew ? "newTitle" : "editTitle")) + "</h2>" +
-      '<div class="al-grid">' +
-      field("al-f-received_on", tx("received"), r.received_on, input("al-f-received_on", "date")) +
-      field("al-f-escalated_on", tx("escalated"), r.escalated_on, input("al-f-escalated_on", "date")) +
-      "<div><label for=\"al-f-entry_type\">" + esc(tx("type")) + '</label><select id="al-f-entry_type">' + typeOpts + "</select></div>" +
-      "<div><label for=\"al-f-status\">" + esc(tx("status")) + '</label><select id="al-f-status">' + statusOpts + "</select></div>" +
-      field("al-f-channel", tx("channel"), r.channel, input("al-f-channel", "text", "al-dl-channel")) +
-      field("al-f-ticket_no", tx("ticket"), r.ticket_no, input("al-f-ticket_no", "text")) +
-      field("al-f-customer", tx("customer"), r.customer, { full: true, html: function (v) { return '<input id="al-f-customer" type="text" value="' + esc(v || "") + '" autocomplete="off">'; } }) +
-      field("al-f-product", tx("product"), r.product, input("al-f-product", "text")) +
-      field("al-f-allergen", tx("allergen"), r.allergen, input("al-f-allergen", "text")) +
-      field("al-f-question", tx("question"), r.question, area("al-f-question", true)) +
-      field("al-f-handled_by", tx("handled"), r.handled_by, { full: true, html: function (v) { return '<input id="al-f-handled_by" type="text" value="' + esc(v || "") + '" list="al-dl-handled" autocomplete="off">'; } }) +
-      field("al-f-solution", tx("solution"), r.solution, area("al-f-solution", true)) +
-      field("al-f-source_ref", tx("sourceRef"), r.source_ref, area("al-f-source_ref", true)) +
-      field("al-f-notes", tx("notes"), r.notes, area("al-f-notes", true)) +
-      "</div>" +
+    return '<div class="al-back" data-al="close"></div><div class="al-drawer" id="al-drawer" data-cat="' + esc(cat) + '">' +
+      "<h2>" + esc(tx(isNew ? "newTitle" : "editTitle")) + ": " + esc(tabLabel(cat)) + "</h2>" +
+      '<p class="muted sm">' + esc(tx("hint_" + cat)) + "</p>" +
+      '<div class="al-grid">' + FORM[cat].map(function (spec) { return fieldHtml(spec, r, cat); }).join("") + "</div>" +
       '<datalist id="al-dl-channel">' + CHANNELS.map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>" +
       '<datalist id="al-dl-handled">' + HANDLERS.map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>" +
       (formError ? '<p class="al-err" id="al-err">' + esc(formError) + "</p>" : "") + last +
       '<div class="al-tools"><button type="button" class="primary" data-al="save"' + (saving ? " disabled" : "") + ">" + esc(tx("save")) + '</button><button type="button" class="ghost" data-al="cancel">' + esc(tx("cancel")) + "</button></div>" +
       "</div>";
   }
-  function todayIso() {
-    var d = new Date();
-    var p = function (n) { return (n < 10 ? "0" : "") + n; };
-    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
-  }
+  var drawerCat = null;
+  var drawerDraft = null;
   function readForm() {
     var out = {};
     EDIT_FIELDS.forEach(function (k) {
       var el = $("al-f-" + k);
       out[k] = el ? el.value : "";
     });
+    // Fields that this tab hides keep the value already saved on the row.
+    var base = drawerDraft || ((editId && editId !== "new") ? findRow(editId) : null);
+    if (base) EDIT_FIELDS.forEach(function (k) { if (!$("al-f-" + k) && base[k] != null) out[k] = base[k]; });
+    if (!$("al-f-category")) out.category = tab;
     return out;
   }
+  function shut() { editId = null; formError = ""; drawerCat = null; drawerDraft = null; }
   function render() {
     if (!doc) return;
     styleOnce();
     var host = $("view");
     if (!host) return;
     var all = rows || [];
-    var c = counts(all);
-    var shown = sortRows(filterRows(all, filters), sortKey);
+    var tc = tabCounts(all);
+    var inTab = filterRows(all, { category: tab });
+    var c = counts(inTab);
+    var f = Object.assign({}, filters, { category: tab });
+    if (tab !== "complaint") f.ccat = "";
+    if (tab === "complaint") f.type = "";
+    var shown = sortRows(filterRows(all, f), sortKey);
     var focusQ = doc.activeElement && doc.activeElement.id === "al-q";
     var qPos = focusQ ? (doc.activeElement.selectionStart || 0) : 0;
 
+    var tabs = '<div class="al-tabs" role="tablist">' + CATEGORIES.map(function (k) {
+      return '<button type="button" role="tab" data-al="tab" data-val="' + k + '" class="' + (k === tab ? "on" : "") + '" aria-selected="' + (k === tab) + '">' +
+        esc(tabLabel(k)) + "<small>" + esc(tx("openCount").replace("{n}", String(tc[k].notClosed))) + "</small></button>";
+    }).join("") + "</div>";
     var kpi = function (key, num, label, cls, on) {
       return '<button type="button" data-al="kpi" data-val="' + key + '" class="' + cls + (on ? " on" : "") + '"><strong>' + num + "</strong><span>" + esc(label) + "</span></button>";
     };
-    var stOpts = opt("", tx("allStatus"), filters.status) + STATUSES.map(function (s) { return opt(s, statusLabel(s), filters.status); }).join("");
-    var tyOpts = opt("", tx("allTypes"), filters.type) + TYPES.map(function (t) { return opt(t, typeLabel(t), filters.type); }).join("");
+    var stOpts = opt("", tx("allStatus"), filters.status) + opt("__open", tx("openWork"), filters.status) + STATUSES.map(function (s) { return opt(s, statusLabel(s), filters.status); }).join("");
+    var extraFilter = "";
+    if (tab === "complaint") {
+      extraFilter = "<div><label>" + esc(tx("ccatFilter")) + '</label><select data-al="ccat">' + opt("", tx("allCcat"), filters.ccat) + COMPLAINT_CATS.map(function (x) { return opt(x, ccatLabel(x), filters.ccat); }).join("") + "</select></div>";
+    } else {
+      extraFilter = "<div><label>" + esc(tx("type")) + '</label><select data-al="type">' + opt("", tx("allTypes"), filters.type) + TYPES.map(function (x) { return opt(x, typeLabel(x), filters.type); }).join("") + "</select></div>";
+    }
     var soOpts = opt("status", tx("sStatus"), sortKey) + opt("date", tx("sDate"), sortKey) + opt("dateOld", tx("sDateOld"), sortKey) + opt("product", tx("sProduct"), sortKey) + opt("allergen", tx("sAllergen"), sortKey);
-
-    var body = shown.map(function (r) {
-      var sol = r.solution
-        ? '<div class="al-clip" title="' + esc(r.solution) + '">' + esc(r.solution) + "</div>"
-        : '<span class="muted">' + esc(tx("noSolution")) + "</span>";
-      var ref = r.source_ref ? '<div class="al-ref muted sm">' + esc(r.source_ref) + "</div>" : "";
-      var notes = r.notes ? '<div class="al-clip muted sm">' + esc(r.notes) + "</div>" : "";
-      return '<tr data-id="' + esc(r.id) + '">' +
-        "<td>" + esc(usDate(r.received_on)) + (r.escalated_on ? '<div class="muted sm">' + esc(tx("escalated")) + ": " + esc(usDate(r.escalated_on)) + "</div>" : "") + "</td>" +
-        "<td><b>" + esc(r.ticket_no || "") + '</b><div class="muted sm">' + esc(r.channel || "") + "</div><div>" + esc(r.customer || "") + "</div></td>" +
-        "<td>" + esc(r.product || "") + "</td>" +
-        "<td>" + esc(r.allergen || "") + "</td>" +
-        '<td class="al-wide"><div class="al-clip" title="' + esc(r.question || "") + '">' + esc(r.question || "") + "</div></td>" +
-        "<td>" + esc(r.handled_by || "") + "</td>" +
-        '<td><span class="pill ' + pillClass(r.status) + '">' + esc(statusLabel(r.status)) + "</span></td>" +
-        "<td>" + sol + notes + ref + "</td>" +
-        '<td><button type="button" class="ghost sm" data-al="edit" data-id="' + esc(r.id) + '">' + esc(tx("edit")) + "</button></td></tr>";
-    }).join("");
 
     function th(label, key) {
       return "<th><button type=\"button\" data-al=\"sortcol\" data-val=\"" + key + "\">" + esc(label) + (sortKey === key ? " &#9662;" : "") + "</button></th>";
     }
+    function clip(v, muted) { return v ? '<div class="al-clip' + (muted ? " muted sm" : "") + '" title="' + esc(v) + '">' + esc(v) + "</div>" : ""; }
+    function dateCell(r) {
+      return "<td>" + esc(usDate(r.received_on)) +
+        (r.escalated_on ? '<div class="muted sm">' + esc(tx("escalated")) + ": " + esc(usDate(r.escalated_on)) + "</div>" : "") +
+        (r.closed_on ? '<div class="muted sm">' + esc(tx("closedOn")) + ": " + esc(usDate(r.closed_on)) + "</div>" : "") + "</td>";
+    }
+    function whoCell(r) {
+      return "<td><b>" + esc(r.ticket_no || "") + '</b><div class="muted sm">' + esc(r.channel || "") + "</div><div>" + esc(r.customer || "") + "</div>" +
+        (r.purchase_location ? '<div class="muted sm">' + esc(r.purchase_location) + "</div>" : "") + "</td>";
+    }
+    var editBtn = function (r) { return '<td><button type="button" class="ghost sm" data-al="edit" data-id="' + esc(r.id) + '">' + esc(tx("edit")) + "</button></td>"; };
+    var pill = function (r) { return '<td><span class="pill ' + pillClass(r.status) + '">' + esc(statusLabel(r.status)) + "</span></td>"; };
+    var head, body;
+    if (tab === "complaint") {
+      head = th(tx("received"), "date") + "<th>" + esc(tx("customer")) + "</th>" + th(tx("product"), "product") + "<th>" + esc(tx("f_complaint_category")) + "</th><th>" + esc(tx("complaintCol")) + "</th><th>" + esc(tx("handled")) + "</th>" + th(tx("status"), "status") + "<th>" + esc(tx("actionCol")) + "</th><th></th>";
+      body = shown.map(function (r) {
+        var lot = (r.lot_code ? '<div class="muted sm">' + esc(tx("lot")) + ": " + esc(r.lot_code) + "</div>" : "") + (r.best_by ? '<div class="muted sm">' + esc(tx("bestBy")) + ": " + esc(usDate(r.best_by)) + "</div>" : "");
+        var act = (r.corrective_action || r.solution) ? clip(r.corrective_action) + clip(r.solution, true) : '<span class="muted">' + esc(tx("noSolution")) + "</span>";
+        return '<tr data-id="' + esc(r.id) + '">' + dateCell(r) + whoCell(r) + "<td>" + esc(r.product || "") + lot + "</td><td>" + esc(ccatLabel(r.complaint_category)) + (r.allergen ? '<div class="muted sm">' + esc(r.allergen) + "</div>" : "") + "</td>" +
+          '<td class="al-wide">' + clip(r.question) + "</td><td>" + esc(r.handled_by || "") + "</td>" + pill(r) + "<td>" + act + "</td>" + editBtn(r) + "</tr>";
+      }).join("");
+    } else {
+      var withAllergen = tab === "allergen_question";
+      head = th(tx("received"), "date") + "<th>" + esc(tx("customer")) + "</th>" + th(tx("product"), "product") + (withAllergen ? th(tx("allergen"), "allergen") : "") + "<th>" + esc(fieldLabel("question", tab)) + "</th><th>" + esc(tx("handled")) + "</th>" + th(tx("status"), "status") + "<th>" + esc(fieldLabel("solution", tab)) + "</th><th></th>";
+      body = shown.map(function (r) {
+        var sol = r.solution ? clip(r.solution) : '<span class="muted">' + esc(tx("noSolution")) + "</span>";
+        var ref = r.source_ref ? '<div class="al-ref muted sm">' + esc(r.source_ref) + "</div>" : "";
+        return '<tr data-id="' + esc(r.id) + '">' + dateCell(r) + whoCell(r) + "<td>" + esc(r.product || "") + "</td>" + (withAllergen ? "<td>" + esc(r.allergen || "") + "</td>" : "") +
+          '<td class="al-wide">' + clip(r.question) + "</td><td>" + esc(r.handled_by || "") + "</td>" + pill(r) + "<td>" + sol + clip(r.notes, true) + ref + "</td>" + editBtn(r) + "</tr>";
+      }).join("");
+    }
     var table = shown.length
-      ? '<div class="tblwrap"><table><thead><tr>' + th(tx("received"), "date") + "<th>" + esc(tx("customer")) + "</th>" + th(tx("product"), "product") + th(tx("allergen"), "allergen") +
-        "<th>" + esc(tx("question")) + "</th><th>" + esc(tx("handled")) + "</th>" + th(tx("status"), "status") + "<th>" + esc(tx("solution")) + "</th><th></th></tr></thead><tbody>" + body + "</tbody></table></div>"
+      ? '<div class="tblwrap"><table><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>"
       : '<p class="muted">' + esc(loadError || tx("empty")) + "</p>";
 
     var localNote = cloudReady() ? "" : '<p class="hint">' + esc(tx("localNote")) + "</p>";
+    var canAdd = schemaReady || tab === DEFAULT_CAT;
+    var dbNote = (cloudReady() && !canAdd) ? '<p class="al-warn" id="al-needdb">' + esc(tx("needDb")) + "</p>" : "";
 
-    host.innerHTML = '<div id="al-root" data-allergenlog="1">' +
-      '<div class="card"><h2>' + esc(tx("title")) + "</h2>" +
+    host.innerHTML = '<div id="al-root" data-allergenlog="1" data-tab="' + esc(tab) + '">' +
+      '<div class="card"><h2>' + esc(tx("title")) + "</h2>" + tabs +
+      '<p class="muted sm">' + esc(tx("hint_" + tab)) + "</p>" +
       '<div class="al-kpis">' +
       kpi("open", c.open, tx("stOpen"), "al-open", filters.status === "open") +
       kpi("in_progress", c.in_progress, tx("stProg"), "al-prog", filters.status === "in_progress") +
@@ -488,16 +682,15 @@
       kpi("closed", c.closed, tx("stClosed"), "", filters.status === "closed") +
       kpi("", c.total, tx("allStatus"), "", !filters.status) +
       "</div>" +
-      '<div class="al-tools"><button type="button" class="primary" data-al="add">' + esc(tx("add")) + '</button><button type="button" class="ghost" data-al="csv">' + esc(tx("exportCsv")) + "</button></div>" + localNote + "</div>" +
+      '<div class="al-tools"><button type="button" class="primary" data-al="add"' + (canAdd ? "" : " disabled") + ">" + esc(tx("add")) + '</button><button type="button" class="ghost" data-al="csv">' + esc(tx("exportCsv")) + "</button></div>" + localNote + dbNote + "</div>" +
       '<div class="card"><div class="al-filters">' +
       "<div><label>" + esc(tx("status")) + '</label><select data-al="status">' + stOpts + "</select></div>" +
-      "<div><label>" + esc(tx("type")) + '</label><select data-al="type">' + tyOpts + "</select></div>" +
+      extraFilter +
       "<div><label>" + esc(tx("sort")) + '</label><select data-al="sort">' + soOpts + "</select></div>" +
       "<div><label>" + esc(tx("search")) + '</label><input id="al-q" data-al="q" value="' + esc(filters.q) + '" autocomplete="off"></div>' +
       "</div>" +
-      '<p class="muted sm">' + esc(tx("showing").replace("{n}", String(shown.length)).replace("{t}", String(all.length))) + "</p></div>" +
+      '<p class="muted sm">' + esc(tx("showing").replace("{n}", String(shown.length)).replace("{t}", String(inTab.length))) + "</p></div>" +
       '<div class="card">' + table + "</div>" +
-      '<div class="card"><p class="hint">' + esc(tx("hint")) + "</p></div>" +
       drawerHtml() + "</div>";
 
     if (focusQ) {
@@ -514,34 +707,43 @@
     if (saving) return;
     var values = readForm();
     var isNew = editId === "new";
-    var chk = buildRow(values, readEmail());
-    if (!chk.ok) { formError = tx(chk.msg); render(); return; }
-    if (!cloudReady()) { formError = tx("localNote"); render(); return; }
+    var opts = { schema: schemaReady };
+    var chk = buildRow(values, readEmail(), opts);
+    if (!chk.ok) { formError = tx(chk.msg); keepDraft(values); render(); return; }
+    if (!cloudReady()) { formError = tx("localNote"); keepDraft(values); render(); return; }
     saving = true;
     formError = "";
-    saveRow(isNew ? null : editId, values, readEmail() || email).then(function (res) {
+    saveRow(isNew ? null : editId, values, readEmail() || email, null, opts).then(function (res) {
       saving = false;
       if (!res.ok) {
         formError = res.raw ? tx("saveErr") + ": " + res.msg : tx(res.msg);
+        keepDraft(values);
         if (active) render();
-        // keep what was typed
-        var again = values;
-        EDIT_FIELDS.forEach(function (k) { var el = $("al-f-" + k); if (el && again[k] != null) el.value = again[k]; });
         return;
       }
-      editId = null;
-      formError = "";
+      var savedCat = rowCat(res.row);
+      shut();
+      if (savedCat !== tab) setTab(savedCat);
       toast(tx("saved"));
       load().then(function () { if (active) render(); });
     });
   }
+  function keepDraft(values) { drawerDraft = values; drawerCat = values.category || drawerCat; }
+  function setTab(k) {
+    if (CATEGORIES.indexOf(k) < 0) return;
+    tab = k;
+    filters.ccat = "";
+    filters.type = "";
+    try { root.localStorage && root.localStorage.setItem("smk-al-tab", k); } catch (e) {}
+  }
   function exportCsv() {
-    var list = sortRows(filterRows(rows || [], filters), sortKey);
+    var f = Object.assign({}, filters, { category: tab });
+    var list = sortRows(filterRows(rows || [], f), sortKey);
     var blob;
-    try { blob = new Blob([toCsv(list)], { type: "text/csv;charset=utf-8" }); } catch (e) { return; }
+    try { blob = new Blob([toCsv(list, tab)], { type: "text/csv;charset=utf-8" }); } catch (e) { return; }
     var a = doc.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "allergen-log-" + todayIso() + ".csv";
+    a.download = tab.replace("_", "-") + "-log-" + todayIso() + ".csv";
     doc.body.appendChild(a);
     a.click();
     setTimeout(function () { doc.body.removeChild(a); URL.revokeObjectURL(a.href); }, 0);
@@ -551,9 +753,10 @@
     var t = e.target && e.target.closest ? e.target.closest("[data-al]") : null;
     if (!t || !$("al-root")) return;
     var act = t.getAttribute("data-al");
-    if (act === "add") { editId = "new"; formError = ""; render(); return; }
-    if (act === "edit") { editId = t.getAttribute("data-id"); formError = ""; render(); return; }
-    if (act === "cancel" || act === "close") { if (saving) return; editId = null; formError = ""; render(); return; }
+    if (act === "tab") { if (editId != null) return; setTab(t.getAttribute("data-val")); render(); return; }
+    if (act === "add") { if (!(schemaReady || tab === DEFAULT_CAT)) return; shut(); editId = "new"; render(); return; }
+    if (act === "edit") { shut(); editId = t.getAttribute("data-id"); render(); return; }
+    if (act === "cancel" || act === "close") { if (saving) return; shut(); render(); return; }
     if (act === "save") { doSave(); return; }
     if (act === "csv") { exportCsv(); return; }
     if (act === "kpi") { filters.status = t.getAttribute("data-val") || ""; render(); return; }
@@ -562,9 +765,19 @@
   function onChange(e) {
     var t = e.target;
     if (!t || !t.getAttribute || !$("al-root")) return;
+    // Moving an entry to another tab inside the drawer: keep what was typed, show that tab's fields.
+    if (t.id === "al-f-category" && editId != null) {
+      var vals = readForm();
+      drawerDraft = vals;
+      drawerCat = t.value;
+      formError = "";
+      render();
+      return;
+    }
     var act = t.getAttribute("data-al");
     if (act === "status") filters.status = t.value;
     else if (act === "type") filters.type = t.value;
+    else if (act === "ccat") filters.ccat = t.value;
     else if (act === "sort") sortKey = t.value;
     else return;
     render();
@@ -576,8 +789,9 @@
     render();
   }
 
-  function open() {
+  function open(which) {
     if (!doc) return;
+    if (typeof which === "string") setTab(which);
     active = true;
     styleOnce();
     var host = $("view");
@@ -610,14 +824,19 @@
     var id = t.getAttribute && (t.getAttribute("data-dept-tool") || t.getAttribute("data-dept-sub"));
     if (id === "allergenlog") return;
     active = false;
-    editId = null;
-    formError = "";
+    shut();
   }
+
 
   var api = {
     open: open,
     STATUSES: STATUSES,
     TYPES: TYPES,
+    CATEGORIES: CATEGORIES,
+    COMPLAINT_CATS: COMPLAINT_CATS,
+    FORM: FORM,
+    rowCat: rowCat,
+    tabCounts: tabCounts,
     buildRow: buildRow,
     filterRows: filterRows,
     sortRows: sortRows,
@@ -639,7 +858,7 @@
     doc.addEventListener("input", onInput);
     doc.addEventListener("click", leaveIfOther, true);
     doc.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && editId != null && !saving && $("al-root")) { editId = null; formError = ""; render(); }
+      if (e.key === "Escape" && editId != null && !saving && $("al-root")) { shut(); render(); }
     });
     ["lang-en", "lang-es", "lang-pt"].forEach(function (id) {
       doc.addEventListener("click", function (e) {

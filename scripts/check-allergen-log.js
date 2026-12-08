@@ -112,7 +112,7 @@ function finish() {
   var dh = read("dept-homes.js");
   var html = read("index.html");
   var sw = read("service-worker.js");
-  eq(html.indexOf('src="allergen-log.js?b=1"') > html.indexOf("waste-wip.js") && html.indexOf('src="allergen-log.js?b=1"') < html.indexOf("dept-homes.js"), "index.html loads allergen-log.js before dept-homes.js");
+  eq(html.indexOf('src="allergen-log.js?b=2"') > html.indexOf("waste-wip.js") && html.indexOf('src="allergen-log.js?b=2"') < html.indexOf("dept-homes.js"), "index.html loads allergen-log.js before dept-homes.js");
   eq(sw.indexOf('"./allergen-log.js"') > 0, "service worker caches allergen-log.js");
   eq(dh.indexOf("TOOLS.allergenlog") > 0, "tool defined");
   eq(dh.indexOf('"daily: qacheck sqftasks allergenlog |') > 0, "Quality tab lists the allergen log in daily");
@@ -133,6 +133,57 @@ function finish() {
   ["307501342", "307220162", "304327974", "304766796"].forEach(function (t) { eq(back.indexOf(t) > 0, "backfill has ticket " + t); });
   eq(back.indexOf("Birthday Cake has only Milk allergen") > 0, "backfill has the Birthday Cake correction");
   eq(back.indexOf("\u2014") < 0 && back.indexOf("\u2013") < 0, "no dashes in backfill");
+
+  /* ---- tabs: complaints, allergen questions, other feedback (v340) ---- */
+  eq(api.CATEGORIES.join(",") === "complaint,allergen_question,other_feedback", "three tabs");
+  var cmp = { category: "complaint", received_on: "2026-12-08", question: "Found a piece of plastic in the bag", product: "Dill Pickle 4 oz", lot_code: " L2611A ", best_by: "2027-06-01", purchase_location: "Smith's, Murray UT", incident_date: "2026-12-06", status: "open" };
+  eq(api.buildRow(cmp, "ken").msg === "needCat", "complaint needs a category");
+  cmp.complaint_category = "foreign_material";
+  var bc = api.buildRow(cmp, "ken");
+  eq(bc.ok && bc.row.category === "complaint" && bc.row.lot_code === "L2611A" && bc.row.best_by === "2027-06-01" && bc.row.incident_date === "2026-12-06" && bc.row.purchase_location.indexOf("Murray") > 0, "complaint fields saved");
+  eq(bc.row.closed_on === null, "open complaint has no closed date");
+  var closedC = api.buildRow(Object.assign({}, cmp, { status: "closed", corrective_action: "Checked metal detector logs", solution: "Refund sent" }), "ken");
+  eq(closedC.ok && /^\d{4}-\d{2}-\d{2}$/.test(closedC.row.closed_on) && closedC.row.corrective_action.indexOf("metal") > 0, "closing fills the closed date");
+  eq(api.buildRow(Object.assign({}, cmp, { status: "closed", closed_on: "2026-12-09" }), "ken").row.closed_on === "2026-12-09", "typed closed date kept");
+  eq(api.buildRow(Object.assign({}, cmp, { status: "in_progress", closed_on: "2026-12-09" }), "ken").row.closed_on === null, "reopening clears the closed date");
+  eq(api.buildRow(Object.assign({}, cmp, { best_by: "06/01/2027" }), "ken").msg === "badDate", "bad date rejected");
+  var q2 = api.buildRow({ category: "allergen_question", received_on: "2026-12-07", question: "Peanut free?", complaint_category: "illness" }, "ken");
+  eq(q2.ok && q2.row.category === "allergen_question" && q2.row.complaint_category === null, "question drops a complaint category");
+  eq(api.buildRow({ received_on: "2026-12-07", question: "x" }, "a").row.category === "allergen_question", "no tab = allergen questions");
+  eq(api.buildRow({ category: "other_feedback", received_on: "2026-12-07", question: "Where can I buy Dill?" }, "a").row.category === "other_feedback", "other feedback");
+  /* before the migration: only allergen questions save, original columns only */
+  eq(api.buildRow(cmp, "ken", { schema: false }).msg === "needDb", "complaint waits for the database update");
+  var legacy = api.buildRow({ received_on: "2026-12-07", question: "x", category: "allergen_question" }, "a", { schema: false });
+  eq(legacy.ok && !("category" in legacy.row) && !("closed_on" in legacy.row) && !("lot_code" in legacy.row), "legacy save sends only the original columns");
+  var mixed = [
+    { id: "1", status: "open" },
+    { id: "2", status: "closed", category: "allergen_question" },
+    { id: "3", status: "open", category: "complaint", complaint_category: "packaging", lot_code: "L77" },
+    { id: "4", status: "closed", category: "complaint", complaint_category: "quality" },
+    { id: "5", status: "answered", category: "other_feedback" }
+  ];
+  eq(api.rowCat(mixed[0]) === "allergen_question", "row with no tab shows under allergen questions");
+  eq(api.filterRows(mixed, { category: "complaint" }).length === 2 && api.filterRows(mixed, { category: "allergen_question" }).length === 2, "tab filter");
+  eq(api.filterRows(mixed, { category: "complaint", status: "__open" }).length === 1, "not closed filter");
+  eq(api.filterRows(mixed, { category: "complaint", ccat: "packaging" })[0].id === "3" && api.filterRows(mixed, { q: "l77" })[0].id === "3", "complaint category filter and lot search");
+  var tc = api.tabCounts(mixed);
+  eq(tc.complaint.total === 2 && tc.complaint.notClosed === 1 && tc.allergen_question.notClosed === 1 && tc.other_feedback.notClosed === 1, "tab counts");
+  var ccsv = api.toCsv([bc.row], "complaint");
+  eq(ccsv.indexOf("Lot code") > 0 && ccsv.indexOf("Corrective action") > 0 && ccsv.indexOf("L2611A") > 0, "complaint csv");
+  var cf = api.FORM.complaint.map(function (x) { return x[0]; }).join(",");
+  ["product", "lot_code", "best_by", "purchase_location", "incident_date", "complaint_category", "investigation", "root_cause", "corrective_action", "solution", "closed_on", "status"].forEach(function (k) { eq(cf.indexOf(k) >= 0, "complaint form has " + k); });
+  eq(api.FORM.allergen_question.map(function (x) { return x[0]; }).indexOf("allergen") >= 0, "allergen form has allergen");
+  ["complaint", "allergen_question", "other_feedback"].forEach(function (k) { eq(api.FORM[k][0][0] === "category", k + " form can move an entry to another tab"); });
+  eq(dh.indexOf('allergenlog: NL("Complaints and feedback"') > 0, "Quality sub is named Complaints and feedback");
+  var fm = read("supabase/migrations/20261208150000_feedback_tabs.sql");
+  var fu = read("supabase/migrations/20261208150000_feedback_tabs_undo.sql");
+  ["category", "lot_code", "best_by", "purchase_location", "incident_date", "complaint_category", "investigation", "root_cause", "corrective_action", "closed_on"].forEach(function (col) {
+    eq(new RegExp("add column if not exists " + col + "\\b").test(fm), "feedback migration adds " + col);
+    eq(new RegExp("drop column if exists " + col + "\\b").test(fu), "undo drops " + col);
+  });
+  eq(/category in \('complaint', 'allergen_question', 'other_feedback'\)/.test(fm) && /set category = 'allergen_question'/.test(fm), "migration checks tabs and backfills allergen questions");
+  eq(fm.indexOf("delete from") < 0 && fm.indexOf("drop table") < 0, "migration deletes nothing");
+  eq((fm + fu).indexOf("\u2014") < 0 && (fm + fu).indexOf("\u2013") < 0, "no dashes in migration");
 
   if (fail.length) {
     console.error(fail.join("\n"));
