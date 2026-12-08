@@ -80,11 +80,11 @@ var html = read("index.html");
 var iH = html.indexOf('src="inout-hubs.js?b=5"'), iS = html.indexOf('src="simple-home.js?b=6"'), iN = html.indexOf('src="simple-nav.js?b=1"');
 eq(iH > 0 && iS > iH && iN > iS, "simple-home and simple-nav load after inout-hubs");
 eq(html.indexOf('src="dept-homes.js?b=48"') > 0 && html.indexOf('src="sw-escape.js?b=53"') > 0, "cache bust dept-homes 48, sw-escape 53");
-eq(html.indexOf('var EMBEDDED = "smackin-inv-v343"') > 0, "index build v335");
-eq(read("sw-escape.js").indexOf('"smackin-inv-v343"') > 0, "sw-escape v335");
+eq(html.indexOf('var EMBEDDED = "smackin-inv-v344"') > 0, "index build v335");
+eq(read("sw-escape.js").indexOf('"smackin-inv-v344"') > 0, "sw-escape v335");
 var sw = read("service-worker.js");
-eq(sw.indexOf('const CACHE = "smackin-inv-v343"') >= 0 && sw.indexOf('"./home-week.js"') > 0 && sw.indexOf('"./simple-home.js"') > 0 && sw.indexOf('"./simple-nav.js"') > 0, "service worker v335 caches the new files");
-eq(read("build-id.txt").trim() === "smackin-inv-v343", "build-id v335");
+eq(sw.indexOf('const CACHE = "smackin-inv-v344"') >= 0 && sw.indexOf('"./home-week.js"') > 0 && sw.indexOf('"./simple-home.js"') > 0 && sw.indexOf('"./simple-nav.js"') > 0, "service worker v335 caches the new files");
+eq(read("build-id.txt").trim() === "smackin-inv-v344", "build-id v335");
 eq(read("app.js").length > 600000, "app.js is whole");
 
 if (failed) { console.log(failed + " simplify check(s) failed"); process.exit(1); }
