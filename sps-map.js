@@ -102,6 +102,11 @@
     if (/target/i.test(p)) return "Target";
     if (/kehe/i.test(p)) return "KeHE";
     if (/walmart/i.test(p)) return "Walmart";
+    // v341: live 850s for Core-Mark and Kroger arrive on TAPI. Use the same names the board already
+    // uses for their manual and SPS UI rows, so a feed re-import replaces the same rows and the
+    // past-due and invoice checks match by partner. Ship-to names seen: "CORE-MARK US, LLC".
+    if (/core-?\s?mark/i.test(p)) return "Core-Mark";
+    if (/kroger/i.test(p)) return "The Kroger Company";
     return p;
   }
   function partnerFromId(id, shipToName) {
