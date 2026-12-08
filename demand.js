@@ -254,6 +254,7 @@
     if (/unfi|supervalu|millbrook/i.test(p)) return "UNFI";
     if (/cooper\s*booth/i.test(p)) return "Cooper Booth";
     if (/walmart/i.test(p)) return "Walmart";
+    if (/kroger/i.test(p)) return "The Kroger Company";
     return p;
   }
 
