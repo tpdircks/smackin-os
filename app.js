@@ -4540,7 +4540,7 @@
       '<div class="row"><div style="flex:2"><label>' + L("diDrop") + '</label>' +
       '<input id="dmd-files" type="file" accept=".csv,text/csv" multiple onchange="UI.diFiles(this)"></div>' +
       '<div><label>' + L("diLabel") + '</label><input id="dmd-label" placeholder="' + new Date().toISOString().slice(0, 10) + '"></div></div>' +
-      '<p class="hint" style="margin:6px 0 0"><label><input id="dmd-full" type="checkbox" checked> Full SPS saved search (Target and Exclude Target). Inserts new POs, updates quantities, and closes open rows that are not in the files with [[CLOSED:date:not-live-sps-open]]. Staged POs stay open unless the file shows them closed. Uncheck to replace only the POs in the file.</label></p>' +
+      '<p class="hint" style="margin:6px 0 0"><label><input id="dmd-full" type="checkbox" checked> Full SPS saved search (Target and Exclude Target). Inserts new POs and updates quantities. A row that drops off the open list stays Open and is listed for review. It closes only when the file shows the PO closed, it is a blank-DC duplicate, or an 810 invoice or accepted 856 says it shipped. Staged POs stay open unless the file shows them closed. Uncheck to replace only the POs in the file.</label></p>' +
       '<div style="margin-top:10px"><button class="ghost sm danger" onclick="UI.diClearAll()">' + L("diClear") + ' (' + cur.length + ')</button></div></div>';
     if (!dmdParsed) return drop;
     const p = dmdParsed;
@@ -4550,7 +4550,8 @@
     const byF = {}; p.rows.forEach(r => { byF[r.flavor] = (byF[r.flavor] || 0) + (Number(r.cases) || 0); });
     const previewRows = p.rows.slice(0, 60).map(r => '<tr><td>' + esc(r.partner) + '</td><td>' + esc(r.po) + '</td><td>' + esc(r.flavor) + '</td><td class="right">' + fmt(r.cases) + '</td><td class="right muted">' + fmt(r.bags) + '</td><td class="sm">' + esc(r.due_date || "") + '</td></tr>').join("");
     const totCs = p.rows.reduce((s, r) => s + (Number(r.cases) || 0), 0);
-    const planNote = (p.plan && !p.plan.refused) ? '<p class="hint">Full reconcile: insert ' + p.plan.insert.length + ', update ' + p.plan.update.length + ', close ' + p.plan.close.length + ' (not-live-sps-open), leave ' + p.plan.unchanged + ' unchanged. Staged POs missing from the file are not in that close count.</p>' : '';
+    const reviewN = (p.plan && p.plan.review) ? p.plan.review.length : 0;
+    const planNote = (p.plan && !p.plan.refused) ? '<p class="hint">Full reconcile: insert ' + p.plan.insert.length + ', update ' + p.plan.update.length + ', close ' + p.plan.close.length + ', review ' + reviewN + ' left Open (dropped off the SPS open list). Leave ' + p.plan.unchanged + ' unchanged. A missing row stays Open. It closes only when the file shows the PO closed, it is a blank-DC duplicate, or an 810 or accepted 856 is on file.</p>' : '';
     const preview = planNote + '<div class="card"><div class="suprow"><h2 class="sub2" style="flex:1;margin:0">' + L("diParse") + ' — ' + p.rows.length + ' ' + L("diLinesW") + ' / ' + fmt(totCs) + ' ' + L("dmCases") + '</h2>' +
       '<button class="primary" onclick="UI.diCommit()"' + (dmdBusy ? ' disabled' : '') + '>' + (dmdBusy ? '…' : L("diCommit")) + '</button></div>' +
       '<div class="tblwrap"><table><thead><tr><th>' + L("dmPartner") + '</th><th>' + L("dmPO") + '</th><th>' + L("dmFlavor") + '</th><th class="right">' + L("dmCases") + '</th><th class="right">' + L("dmBags") + '</th><th>' + L("dmDue") + '</th></tr></thead><tbody>' + previewRows +
@@ -5299,13 +5300,13 @@
         const lines = dmdParsed.lines || [];
         if (!lines.length) return toast("No SPS lines to reconcile.");
         const closes = dmdParsed.plan && dmdParsed.plan.close ? dmdParsed.plan.close.length : 0;
-        if (closes && !confirm("Close " + closes + " open lines that are not in this export? Staged POs stay open unless the file shows them closed.")) return;
+        if (closes && !confirm("Close " + closes + " open lines? A line closes only when the file shows the PO closed, it is a blank-DC duplicate, or an 810 or accepted 856 is on file. Rows that only dropped off the open list stay Open for review.")) return;
         dmdBusy = true; render();
         const res = await DB.reconcileDemandOpen(lines, { batch_label: label, batch_id: "SPS-UI-" + label }, opVal());
         dmdBusy = false; dmdParsed = null;
         if (!res || res.ok === false) { toast((res && res.msg) || "Reconcile did not save."); render(); return; }
         const p = res.plan || {};
-        toast("Reconciled. Insert " + ((p.insert && p.insert.length) || 0) + ", update " + ((p.update && p.update.length) || 0) + ", close " + ((p.close && p.close.length) || 0) + ".");
+        toast("Reconciled. Insert " + ((p.insert && p.insert.length) || 0) + ", update " + ((p.update && p.update.length) || 0) + ", close " + ((p.close && p.close.length) || 0) + ", review " + ((p.review && p.review.length) || 0) + ".");
         go("makeplan");
         return;
       }

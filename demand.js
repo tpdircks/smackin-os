@@ -174,6 +174,17 @@
         });
         continue;
       }
+      // KeHE "6VAR 48PC" is one retail display of 48 bags. The saved-search
+      // feed and a PackValue of 1 used to count that display as 1 bag.
+      if (/6\s*-?\s*var/i.test(desc + " " + style) && /48\s*pc/i.test(desc + " " + style)) {
+        lines.push({
+          source: "SPS", partner: m.partner || "Unknown", po: order, dc,
+          flavor: "Variety Pack", flavor_code: FLAVOR_CODES["Variety Pack"] || "",
+          uom, qty, cases: qty, bags: qty * 48, unit_price: price, due_date: m.due || "", desc,
+          notes: "[[PACK:seed4]] [[SPSSTAGE:open]] " + desc
+        });
+        continue;
+      }
       if (isVarietyFourPack(desc)) {
         const packs = qty; // each ordered unit = one 48-bag (4-flavor x 12) display/case
         lines.push({
@@ -451,11 +462,15 @@
   // Full saved-search reconcile. incoming is the live New and Open set.
   // A blank DC matches the one real DC for that partner, PO, and flavor and
   // keeps that DC. It never inserts a second row. Two different DCs stay apart.
-  // Staged POs stay open unless the file itself shows that PO closed.
+  // A row that is simply missing from the file stays Open and is listed in
+  // review. Dropping off the New/Open saved search is not proof it shipped.
+  // It closes only when the file shows the PO closed (sps-closed), it is a
+  // blank-DC duplicate (merged-duplicate), or opts.evidence has an 810 or an
+  // accepted 856 (sps-810). Staged POs stay open unless the file shows them closed.
   function reconcileOpen(existing, incoming, opts) {
     opts = opts || {};
     var today = opts.today || denverToday();
-    if (!incoming || !incoming.length) return { insert: [], update: [], close: [], unchanged: 0, refused: "empty", today: today };
+    if (!incoming || !incoming.length) return { insert: [], update: [], close: [], review: [], unchanged: 0, refused: "empty", today: today };
     var staged = stagedMap(opts.staged);
     var closedPo = {};
     incoming.forEach(function (row) {
@@ -492,7 +507,11 @@
     var insert = [];
     var update = [];
     var close = [];
+    var review = [];
     var unchanged = 0;
+    function reviewOf(row) {
+      return { id: row.id, partner: row.partner, po: row.po, dc: row.dc || "", flavor: row.flavor || "", status: "Open" };
+    }
     function pushUpdate(keeper, next) {
       var due = String(next.due_date || "");
       var sameDue = !due || due === String(keeper.due_date || "");
@@ -567,16 +586,30 @@
       (haveExact[k] || []).forEach(function (row) {
         if (used[String(row.id)]) return;
         var sk = stageKey(row.partner, row.po);
-        if (staged[sk] && !closedPo[sk]) return;
         var fk = flavorKey(row);
         var siblingKept = (haveFlavor[fk] || []).some(function (s) {
           return String(s.id) !== String(row.id) && normPart(s.dc) && used[String(s.id)] && !close.some(function (c) { return String(c.id) === String(s.id); });
         });
-        var reason = closedPo[sk] ? "sps-closed" : (!normPart(row.dc) && siblingKept ? "merged-duplicate" : "not-live-sps-open");
-        close.push({ id: row.id, partner: row.partner, po: row.po, notes: closeNote(row.notes, today, reason), reason: reason });
+        if (closedPo[sk]) {
+          close.push({ id: row.id, partner: row.partner, po: row.po, notes: closeNote(row.notes, today, "sps-closed"), reason: "sps-closed" });
+          return;
+        }
+        if (!normPart(row.dc) && siblingKept) {
+          close.push({ id: row.id, partner: row.partner, po: row.po, notes: closeNote(row.notes, today, "merged-duplicate"), reason: "merged-duplicate" });
+          return;
+        }
+        if (staged[sk]) {
+          review.push(reviewOf(row));
+          return;
+        }
+        if (hasEvidence(opts.evidence, row.partner, row.po)) {
+          close.push({ id: row.id, partner: row.partner, po: row.po, notes: closeNote(row.notes, today, "sps-810"), reason: "sps-810" });
+          return;
+        }
+        review.push(reviewOf(row));
       });
     });
-    return { insert: insert, update: update, close: close, unchanged: unchanged, today: today };
+    return { insert: insert, update: update, close: close, review: review, unchanged: unchanged, today: today };
   }
   // Blank-DC open rows close when a non-blank DC sibling for the same
   // partner, PO, and flavor is still open. Target store DCs are not merged.

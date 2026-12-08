@@ -2220,7 +2220,8 @@ window.DB = (function () {
     const batch_id = meta.batch_id || ("SPS-UI-" + today);
     const label = meta.batch_label || ("SPS UI " + today);
     const now = new Date().toISOString();
-    const logEntry = { a: "Demand reconciled", d: label + " insert " + plan.insert.length + ", update " + plan.update.length + ", close " + plan.close.length, u: op, t: now };
+    const reviewN = plan.review ? plan.review.length : 0;
+    const logEntry = { a: "Demand reconciled", d: label + " insert " + plan.insert.length + ", update " + plan.update.length + ", close " + plan.close.length + ", review " + reviewN, u: op, t: now };
     function applyCache() {
       plan.close.forEach(function (c) {
         const row = (cache.demandLines || []).find(function (x) { return String(x.id) === String(c.id); });

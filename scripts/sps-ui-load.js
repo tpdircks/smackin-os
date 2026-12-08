@@ -16,10 +16,14 @@
       node scripts/sps-ui-load.js --apply target.csv exclude-target.csv
    The apply inserts new POs and lines, updates quantities on matching
    partner + PO + DC + flavor rows (a blank DC updates the one real DC and
-   does not insert), and closes other Open rows with
-   [[CLOSED:YYYY-MM-DD:not-live-sps-open]]. Rows marked in demand_po_stage
-   stay open unless the file shows that PO closed. Running it twice with
-   the same files changes no demand rows the second time.
+   does not insert). A row missing from the file stays Open and is listed
+   in review. It closes only when the file shows the PO closed
+   ([[CLOSED:YYYY-MM-DD:sps-closed]]), it is a blank-DC duplicate
+   (merged-duplicate), or an 810 or accepted 856 is passed in as evidence
+   ([[CLOSED:YYYY-MM-DD:sps-810]]). Rows marked in demand_po_stage stay
+   open unless the file shows that PO closed. Running it twice with the
+   same files changes no demand rows the second time. The dry-run JSON
+   includes review, the rows left Open.
    It also stores kv_status key demand:open-snapshot so Make Plan can
    show vs last load. It does not touch stock, lots, or SPS documents.
 
@@ -116,6 +120,8 @@ async function main() {
     insert: plan.insert.length,
     update: plan.update.length,
     close: plan.close.length,
+    review: (plan.review || []).length,
+    reviewRows: (plan.review || []).map(function (r) { return { id: r.id, partner: r.partner, po: r.po, flavor: r.flavor || "", dc: r.dc || "" }; }),
     unchanged: plan.unchanged,
     refused: plan.refused || "",
     stagedKept: (staged || []).length
@@ -166,7 +172,7 @@ async function main() {
       updated_at: now
     }
   });
-  console.log("Applied " + batch + ". Insert " + plan.insert.length + ", update " + plan.update.length + ", close " + plan.close.length + ".");
+  console.log("Applied " + batch + ". Insert " + plan.insert.length + ", update " + plan.update.length + ", close " + plan.close.length + ", review " + (plan.review || []).length + ".");
 }
 
 if (require.main === module) {
