@@ -643,7 +643,7 @@
           var fmt = function (v, k) { if (v == null) return esc(tx("blank")); if (k === "status") return esc(statusLabel(v)); if (k === "category") return esc(tabLabel(v)); if (k === "complaint_category") return esc(ccatLabel(v)); return esc(v); };
           return "<b>" + esc(lab) + "</b>: " + fmt(c.from, c.k) + " " + esc(tx("histTo")) + " " + fmt(c.to, c.k);
         }).join("<br>");
-      return '<li><span class="muted sm">' + esc(fmtWhen(l.when)) + (l.whoving, " + esc(l.who) : "") + "</span><div>" + what + "</div></li>";
+      return '<li><span class="muted sm">' + esc(fmtWhen(l.when)) + (l.who ? ", " + esc(l.who) : "") + "</span><div>" + what + "</div></li>";
     }).join("") + "</ul>";
   }
   function ensureHistory(id) {
