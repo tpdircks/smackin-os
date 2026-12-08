@@ -395,14 +395,25 @@ async function replaceDemand(state, folder) {
   });
   if (drop.length) {
     var today = DEMAND.denverToday();
+    // v346: a line an 860 deletes is Cancelled (removed-by-860), not Complete. Anything else a newer
+    // 850 no longer lists keeps the old not-in-850 close.
+    var removedNo = {};
+    (state.removedLines || []).forEach(function (k) { removedNo[String(k).split("|")[0]] = 1; });
+    var nCancelled = 0, nClosed = 0;
     for (var d = 0; d < drop.length; d++) {
+      var m = /\[\[SPSFEED:([^:\]]*):/.exec(String(drop[d].notes || ""));
+      var gone = !!(m && m[1] && removedNo[m[1]]);
       await rest("demand_lines?" + pgEq("id", drop[d].id), {
         method: "PATCH",
         headers: { Prefer: "return=minimal" },
-        body: { status: "Complete", notes: DEMAND.closeNote(drop[d].notes, today, "not-in-850") }
+        body: gone
+          ? { status: "Cancelled", notes: DEMAND.closeNote(drop[d].notes, today, "removed-by-860") }
+          : { status: "Complete", notes: DEMAND.closeNote(drop[d].notes, today, "not-in-850") }
       });
+      if (gone) nCancelled++; else nClosed++;
     }
-    await addLog({ a: "Demand closed", d: (state.partner || "") + " " + state.po + " " + drop.length + " lines [[CLOSED:" + today + ":not-in-850]]", u: "sps-sync" });
+    if (nClosed) await addLog({ a: "Demand closed", d: (state.partner || "") + " " + state.po + " " + nClosed + " lines [[CLOSED:" + today + ":not-in-850]]", u: "sps-sync" });
+    if (nCancelled) await addLog({ a: "Demand cancelled", d: (state.partner || "") + " " + state.po + " " + nCancelled + " lines removed by a PO change [[CLOSED:" + today + ":removed-by-860]]", u: "sps-sync" });
   }
 }
 function txPathFilter(path) {
@@ -487,6 +498,12 @@ async function processFile(token, file, folder) {
   for (var i = 0; i < keys.length; i++) {
     var state = after.states[keys[i]];
     if (!state || !state.po) continue;
+    if (mapped.change) {
+      // v346: 860 PO change. It updates the existing PO's lines (SPS.mergeChangeLines in sps-map.js);
+      // it never closes the PO or its untouched lines. History records what moved.
+      var moved = SPS.changeSummary(before.states[keys[i]], state);
+      await addLog({ a: "PO change (860)", d: (state.partner || "") + " " + state.po + ": " + (moved || "no quantity or price change") + " [[PO860]]", u: "sps-sync" });
+    }
     var one = SPS.flagsOf(state);
     var orderResult = await upsertOrder(state, folder, one);
     if (orderResult.skipped) boardNotes.push("PO " + state.po + " is already on the orders board, so that row was left as-is.");

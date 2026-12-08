@@ -127,8 +127,8 @@ eq(read("home-week.js").indexOf("id,ship_date,entered_by,status,po_num,recipient
 eq(read("daily-metrics.js").indexOf("id,ship_date,entered_by,recipient,notes") > 0, "daily metrics select includes recipient and notes");
 var app = read("app.js");
 eq(app.indexOf("function countedShipments(rows)") > 0 && app.indexOf("window.SHIPPING_COUNT") > 0 && app.indexOf("shipments: countedShipments(sh)") > 0, "fallback daily shipments use the order count");
-eq(sw.indexOf('"./shipping-count.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v345"') > 0, "service worker caches the helper on v339");
-eq(read("build-id.txt").trim() === "smackin-inv-v345" && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v345"') > 0 && html.indexOf('var EMBEDDED = "smackin-inv-v345"') > 0, "build id v339");
+eq(sw.indexOf('"./shipping-count.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v346"') > 0, "service worker caches the helper on v339");
+eq(read("build-id.txt").trim() === "smackin-inv-v346" && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v346"') > 0 && html.indexOf('var EMBEDDED = "smackin-inv-v346"') > 0, "build id v339");
 eq(read("shipping-count.js").indexOf("\u2014") < 0 && read("home-week.js").indexOf("\u2014") < 0, "no em dash");
 eq(read("supabase/functions/shipping-sync/index.js").indexOf("function toRow") > 0, "edge function still owns the row write");
 

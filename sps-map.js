@@ -9,7 +9,9 @@
   var PARTNERS = {
     "614ALLSMACKINSU": "McLane",
     "614CCPSMACKINSU": "McLane",
-    "BPRALLSMACKINSU": "Scheels"
+    "BPRALLSMACKINSU": "Scheels",
+    // v346: Bass Pro ships to its Prairie du Chien DC. TradingPartnerId 563ALLSMACKINSU.
+    "563ALLSMACKINSU": "Bass Pro"
   };
   var FLAVOR_CODES = {
     "OG Original": "S01", "Cinnamon Churro": "S02", "Backyard BBQ": "S03", "Garlic Parmesan": "S04",
@@ -66,7 +68,7 @@
   var BUCKET15_UPC = { "085004786591": 1 };
   var VARIETY_4PACK = ["Cinnamon Churro", "Garlic Parmesan", "Cheddar Jalapeno", "Backyard BBQ"];
   var BAGS_PER_VARIETY = 12;
-  var DOC_LABEL = { "850": "850 Purchase Order", "855": "855 Order Ack", "856": "856 Ship Notice", "810": "810 Invoice" };
+  var DOC_LABEL = { "860": "860 PO Change", "850": "850 Purchase Order", "855": "855 Order Ack", "856": "856 Ship Notice", "810": "810 Invoice" };
   var FLAG_LABEL = {
     total_x100: "Invoice total is 100× the line sum. The line sum was stored.",
     total_mismatch: "Invoice total does not equal the line sum. The line sum was stored.",
@@ -107,6 +109,8 @@
     // past-due and invoice checks match by partner. Ship-to names seen: "CORE-MARK US, LLC".
     if (/core-?\s?mark/i.test(p)) return "Core-Mark";
     if (/kroger/i.test(p)) return "The Kroger Company";
+    // v346: the Bass Pro 850 ship-to is its Prairie du Chien DC. The board and the manual rows say Bass Pro.
+    if (/prairie\s*du\s*chien|bass\s*pro/i.test(p)) return "Bass Pro";
     return p;
   }
   function partnerFromId(id, shipToName) {
@@ -276,6 +280,71 @@
     return "unknown";
   }
 
+  // v346: an 860 PO change order. SPS sends it as an Order document like the 850, so it is told apart by
+  // TsetPurposeCode 04 (change), a ChangeOrderSequenceNumber, or a line change code. Purpose 05 (replace)
+  // is a full re-send and stays on the 850 replace path. UNVERIFIED against a live 860: none has landed in
+  // sps_transactions yet, so check the first real one.
+  function lineChangeCode(li) {
+    var ol = (li && li.OrderLine) || {};
+    var lc = li && li.LineItemChange;
+    if (Array.isArray(lc)) lc = lc[0];
+    return String((lc && (lc.ChangeTypeCode || lc.ChangeCode)) || ol.ChangeTypeCode || ol.LineItemChangeCode || "").trim().toUpperCase();
+  }
+  function isChangeOrder(oh, items) {
+    if (String((oh && oh.TsetPurposeCode) || "") === "04") return true;
+    if (oh && oh.ChangeOrderSequenceNumber != null && String(oh.ChangeOrderSequenceNumber) !== "") return true;
+    return (items || []).some(function (li) { return !!lineChangeCode(li); });
+  }
+  var DELETE_CODES = { "DI": 1, "DL": 1, "CA": 1, "D": 1 };
+  function lineKey(l) { return String((l && l.lineNo) || "") + "|" + String((l && (l.upc || l.buyerItem)) || ""); }
+  function findLineIndex(list, l) {
+    var i;
+    for (i = 0; i < list.length; i++) if (l.lineNo && list[i].lineNo === l.lineNo) return i;
+    for (i = 0; i < list.length; i++) if (l.upc && list[i].upc === l.upc) return i;
+    for (i = 0; i < list.length; i++) if (l.buyerItem && list[i].buyerItem === l.buyerItem) return i;
+    return -1;
+  }
+  // Merge a change order into the order lines already on the PO. Lines the 860 does not mention stay
+  // exactly as they were. A change line updates quantity, unit and price. A delete code removes the line
+  // and it is listed in removed so the caller can cancel (not ship) its demand row. A line the PO does not
+  // have yet is added. With no earlier 850 the 860 lines are all there is.
+  function mergeChangeLines(existing, incoming) {
+    var out = (existing || []).map(function (l) { return Object.assign({}, l); });
+    var removed = [];
+    (incoming || []).forEach(function (l) {
+      var idx = findLineIndex(out, l);
+      var del = !!DELETE_CODES[l.change];
+      if (idx < 0) { if (!del) out.push(Object.assign({}, l)); return; }
+      if (del) { removed.push(lineKey(out[idx])); out.splice(idx, 1); return; }
+      var prev = out[idx];
+      out[idx] = Object.assign({}, prev, {
+        qty: l.qty != null ? l.qty : prev.qty,
+        uom: l.uom || prev.uom,
+        unitPrice: l.unitPrice != null ? l.unitPrice : prev.unitPrice,
+        ext: l.ext != null ? l.ext : prev.ext,
+        pack: l.pack != null ? l.pack : prev.pack,
+        description: l.description || prev.description,
+        buyerItem: l.buyerItem || prev.buyerItem,
+        change: l.change
+      });
+    });
+    return { lines: out, removed: removed };
+  }
+  // One line per changed quantity or price, for History. before and after are interpret() states.
+  function changeSummary(before, after) {
+    var a = (before && before.orderLines) || [];
+    var b = (after && after.orderLines) || [];
+    var parts = [];
+    b.forEach(function (l) {
+      var i = findLineIndex(a, l);
+      if (i < 0) { parts.push("added " + (l.description || l.buyerItem || l.upc) + " " + l.qty); return; }
+      if (a[i].qty !== l.qty) parts.push((l.description || l.buyerItem || l.upc) + " qty " + a[i].qty + " to " + l.qty);
+      else if (a[i].unitPrice !== l.unitPrice && l.unitPrice != null) parts.push((l.description || l.buyerItem || l.upc) + " price " + a[i].unitPrice + " to " + l.unitPrice);
+    });
+    a.forEach(function (l) { if (findLineIndex(b, l) < 0) parts.push("removed " + (l.description || l.buyerItem || l.upc)); });
+    return parts.join("; ");
+  }
+
   function map850(json) {
     var h = json.Header || {};
     var oh = h.OrderHeader || {};
@@ -286,6 +355,7 @@
     var items = Array.isArray(json.LineItem) ? json.LineItem : [];
     var lines = [];
     var computed = 0;
+    var isChange = isChangeOrder(oh, items);
     items.forEach(function (li) {
       var ol = (li && li.OrderLine) || {};
       var qty = num(ol.OrderQty);
@@ -294,6 +364,7 @@
       if (ext == null && qty != null && price != null) ext = round2(qty * price);
       if (ext != null) computed += ext;
       lines.push({
+        change: lineChangeCode(li),
         lineNo: String(ol.LineSequenceNumber || ""),
         buyerItem: String(ol.BuyerPartNumber || ""),
         upc: normUpc(ol.GTIN, ol.ConsumerPackageCode),
@@ -306,7 +377,7 @@
     var terms = (Array.isArray(h.PaymentTerms) && h.PaymentTerms[0]) || {};
     var summary = json.Summary || {};
     return {
-      docType: "850", label: DOC_LABEL["850"],
+      docType: "850", label: DOC_LABEL[isChange ? "860" : "850"], change: isChange,
       partnerId: partnerId, partner: partnerFromId(partnerId, ship && ship.name),
       pos: po ? [po] : [],
       vendor: String(oh.Vendor || "").trim(),
@@ -526,13 +597,26 @@
       state.termsDays = mapped.termsDays != null ? mapped.termsDays : state.termsDays;
       state.shipTo = mapped.shipTo || state.shipTo;
       state.billTo = mapped.billTo || state.billTo;
-      state.dates = mapped.dates || state.dates;
+      if (mapped.change && state.dates) {
+        var nd = Object.assign({}, state.dates);
+        Object.keys(mapped.dates || {}).forEach(function (k) { if (mapped.dates[k]) nd[k] = mapped.dates[k]; });
+        state.dates = nd;
+      } else state.dates = mapped.dates || state.dates;
       state.headerNotes = mapped.headerNotes || state.headerNotes;
-      state.totalQty = mapped.totalQty;
-      state.totalUom = mapped.totalUom || "";
+      if (!mapped.change || mapped.totalQty != null) state.totalQty = mapped.totalQty;
+      state.totalUom = mapped.totalUom || state.totalUom || "";
       state.weight = mapped.weight;
       state.volume = mapped.volume;
-      state.orderLines = (mapped.lines || []).filter(function (l) { return !l.po || l.po === state.po; });
+      var docLines = (mapped.lines || []).filter(function (l) { return !l.po || l.po === state.po; });
+      if (mapped.change && (state.orderLines || []).length) {
+        var merged = mergeChangeLines(state.orderLines, docLines);
+        state.orderLines = merged.lines;
+        state.removedLines = (state.removedLines || []).concat(merged.removed);
+      } else {
+        state.orderLines = mapped.change ? docLines.filter(function (l) { return !DELETE_CODES[l.change]; }) : docLines;
+        state.removedLines = [];
+      }
+      if (mapped.change) state.changeOrders = (state.changeOrders || 0) + 1;
       Object.keys(state.lines).forEach(function (k) {
         state.lines[k].orderQty = null; state.lines[k].orderUom = ""; state.lines[k].price = null;
       });
@@ -709,6 +793,10 @@
     if (kind === "minibucket") flavor = "Mini Bucket Mixed";
     var pack = kind === "minibucket" ? 24 : ((line.pack && line.pack > 0 && kind === "seed4") ? line.pack : BAGS_PER_CASE);
     var eaches = /each|^ea$|\bea\b/i.test(uom);
+    // v346: McLane sends PackValue 12 (the inner pack) on a 72-bag case priced at $108.72, so the feed counted
+    // 12 bags per case. A case unit of measure on a 4 oz seed line is always the 72-bag case unless the 850 says
+    // a bigger pack. Each-priced lines (Target, Bass Pro) still use PackValue.
+    if (!eaches && kind === "seed4" && pack < BAGS_PER_CASE) pack = BAGS_PER_CASE;
     var cases, bags;
     if (eaches) { bags = qty; cases = Math.round(qty / pack); }
     else { cases = qty; bags = qty * pack; }
@@ -764,7 +852,7 @@
   function stageBits(state) {
     var id = stageId(state);
     var human = stageNote(state);
-    return " [[SPSSTAGE:" + id + "]]" + (human ? "[[SPSNOTE:" + human + "]]" : "");
+    return (state.changeOrders ? " [[PO860:" + state.changeOrders + "]]" : "") + " [[SPSSTAGE:" + id + "]]" + (human ? "[[SPSNOTE:" + human + "]]" : "");
   }
   var BUILD_SKIP = { "asn-accepted": 1, "invoice-pending": 1, "complete": 1 };
   // v328 (TSO-15): a Target PO whose ship date is before this week (Monday,
@@ -1004,6 +1092,10 @@
     buildDemand: buildDemand,
     buildShipment: buildShipment,
     canonDocStatus: canonDocStatus,
+    isChangeOrder: isChangeOrder,
+    mergeChangeLines: mergeChangeLines,
+    changeSummary: changeSummary,
+    lineKey: lineKey,
     boardStatus: boardStatus,
     lifecycle: lifecycle,
     stageNote: stageNote,
