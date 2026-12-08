@@ -254,7 +254,8 @@
   function cleanPartner(p) {
     p = String(p || "").trim();
     if (/target/i.test(p)) return "Target";
-    if (/bass\s*pro|sportsman/i.test(p)) return "Bass Pro";
+    // v346: PRAIRIE DU CHIEN DC is the Bass Pro ship-to name on the live 850 (TradingPartnerId 563ALLSMACKINSU).
+    if (/bass\s*pro|sportsman|prairie\s*du\s*chien/i.test(p)) return "Bass Pro";
     if (/kehe/i.test(p)) return "KeHE";
     if (/vistar/i.test(p)) return "Vistar";
     if (/core-?mark/i.test(p)) return "Core-Mark";
