@@ -71,7 +71,7 @@
     { t: "stock", col: "updated_at", label: "Inventory (stock counts)", warn: 4, bad: 9 },
     { t: "demand_lines", col: "created_at", label: "Demand imports", warn: 12, bad: 25 },
     { t: "orders", col: "created_at", label: "Orders", warn: 4, bad: 9 },
-    { t: "pmac_history", col: "run_date", label: "P-Mac production", warn: 5, bad: 12, alt: { t: "pmac_log", col: "log_date" } },
+    { t: "pmac_history", col: "run_date", label: "P-Mac production", warn: 3, bad: 5, business: true, alt: { t: "pmac_log", col: "log_date" } },
     { t: "mixing_history", col: "run_date", label: "Mixing tracker", warn: 5, bad: 12 },
     { t: "wip_production_daily", col: "prod_date", label: "WIP daily units", warn: 5, bad: 12 },
     { t: "fulfillment_daily", col: "fdate", label: "Fulfillment daily", warn: 2, bad: 4, business: true },
@@ -252,6 +252,23 @@
     }).catch(function () { return null; });
   }
 
+  // P-Mac warning: newest production day on record is more than 2 workdays old (Mon to Fri, America/Denver).
+  var PMAC_STALE_AFTER = 2;
+  var PMAC_RED_AFTER = 5;
+  function pmacStaleness(latest, now) {
+    var day = dayKey(latest);
+    if (!day) return { stale: false, days: null, last: "" };
+    var days = businessDaysAgo(day, now);
+    if (days == null) return { stale: false, days: null, last: day };
+    return { stale: days > PMAC_STALE_AFTER, red: days >= PMAC_RED_AFTER, days: days, last: day };
+  }
+  function pmacStaleHtml(info) {
+    if (!info || !info.stale) return "";
+    var unit = info.days === 1 ? " workday" : " workdays";
+    return '<div class="ex ' + (info.red ? "bad" : "warn") + '"><b>P-Mac data is ' + info.days + unit + ' old.</b> ' +
+      "The newest production day in Smackin OS is " + esc(prettyPmacDate(info.last)) + ". The daily refresh loads whatever is in the Detail sheet of 1736 - Production Tracking_v12, so someone needs to add the newer days there (Allen Back or Brittney Christensen). Production history and bag usage stay short until they do.</div>";
+  }
+
   function styleOnce() {
     if ($("dh-style")) return;
     var s = document.createElement("style"); s.id = "dh-style";
@@ -418,6 +435,8 @@
       var summary = summaryHtml(totals);
 
       var exc = '';
+      var pmacRow = rows.filter(function (x) { return x && x.src && x.src.t === "pmac_history"; })[0];
+      if (pmacRow && pmacRow.count != null) exc += pmacStaleHtml(pmacStaleness(pmacRow.latest, new Date()));
       exc += (stuckOrders == null) ? '' : (stuckOrders > 0
         ? '<div class="ex warn"><b>' + stuckOrders + '</b> open order(s) are more than 30 days old with no ship date. Likely stuck. Check the Orders board.</div>'
         : '<div class="ex ok">No stuck open orders (all recent open orders have activity).</div>');
@@ -822,7 +841,7 @@
   }
 
   var dhOpen = false;
-  window.DATAHEALTH = { forTest: { isTestRow: isTestRow, stuckSummary: stuckSummary, demandFlagHtml: demandFlagHtml, missingPmacDays: missingPmacDays, prettyPmacDate: prettyPmacDate, prettyDay: prettyDay, denverStamp: denverStamp, stampDenver: stampDenver, businessHoursSince: businessHoursSince, addDays: addDays, LOOKBACK_DAYS: LOOKBACK_DAYS, sources: SOURCES, PAUSED_FEEDS: PAUSED_FEEDS, daysAgo: daysAgo, businessDaysAgo: businessDaysAgo, ageOf: ageOf, statusOf: statusOf, renderRow: renderRow, tally: tally, summaryHtml: summaryHtml, expiredOutsideHold: expiredOutsideHold, lotWarning: lotWarning, spsQuiet: spsQuiet, spsFeed: spsFeed, receivingGap: receivingGap, pendingInvoices: pendingInvoices, unknownSuppliers: unknownSuppliers, calendarDays: calendarDays, INVOICE_PENDING_DAYS: INVOICE_PENDING_DAYS, shieldedLoc: shieldedLoc, guardHtml: guardHtml }, lotWarning: lotWarning, expiredOutsideHold: expiredOutsideHold, open: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); dhOpen = true; markActive(); render(); } };
+  window.DATAHEALTH = { forTest: { isTestRow: isTestRow, stuckSummary: stuckSummary, demandFlagHtml: demandFlagHtml, missingPmacDays: missingPmacDays, pmacStaleness: pmacStaleness, pmacStaleHtml: pmacStaleHtml, prettyPmacDate: prettyPmacDate, prettyDay: prettyDay, denverStamp: denverStamp, stampDenver: stampDenver, businessHoursSince: businessHoursSince, addDays: addDays, LOOKBACK_DAYS: LOOKBACK_DAYS, sources: SOURCES, PAUSED_FEEDS: PAUSED_FEEDS, daysAgo: daysAgo, businessDaysAgo: businessDaysAgo, ageOf: ageOf, statusOf: statusOf, renderRow: renderRow, tally: tally, summaryHtml: summaryHtml, expiredOutsideHold: expiredOutsideHold, lotWarning: lotWarning, spsQuiet: spsQuiet, spsFeed: spsFeed, receivingGap: receivingGap, pendingInvoices: pendingInvoices, unknownSuppliers: unknownSuppliers, calendarDays: calendarDays, INVOICE_PENDING_DAYS: INVOICE_PENDING_DAYS, shieldedLoc: shieldedLoc, guardHtml: guardHtml }, lotWarning: lotWarning, expiredOutsideHold: expiredOutsideHold, open: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); dhOpen = true; markActive(); render(); } };
 
   function markActive() { try { var nav = $("nav"); if (!nav) return; nav.querySelectorAll(".navitem.active").forEach(function (b) { b.classList.remove("active"); }); var m = $("dh-nav"); if (m) m.classList.add("active"); } catch (e) {} }
   function injectNav() {
