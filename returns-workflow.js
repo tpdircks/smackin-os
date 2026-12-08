@@ -261,13 +261,39 @@
   // - 1.5oz master case: 36 count x 6 = 216 bags (Sidelines packing list, Dec 3, 2026,
   //   "36ct (6/MC)"). Code MC15-S## maps to bag B15-S##.
   // - Dollar Tree box: 16 bags of 2.75oz per box (fg275-cases.js). DTBOX-X maps to DT275-X.
-  // - Cashew master case: 144 bags per full master case (item names NUTS-BBQ and
-  //   NUTS-CINNAMONCHURRO). MCCASH-X maps to NUTS-X.
+  // - Cashew cases and displays are multi-part formats (MULTI below), from Adri, Dec 8 2026.
   // Virtual units, not items rows. Target sleeve rows, including SLV-CHZ, stay on the
   // mastercase list as 1:1 items.
   var STD_LIMITED = "L01|L02|L03|L04";
   var DT_BOX_FLAVORS = ["BBQ", "GARLIC", "CINNAMON", "LEMONPEPPER"];
   var CASH_FLAVORS = { BBQ: "Backyard BBQ Honey Roasted", CINNAMONCHURRO: "Cinnamon Churro Honey Roasted" };
+  // Multi-part return formats. One unit of the code adds these bags to each item.
+  // Source: Adri (Inventory), "Re: Return SIDELINES SPORTS", Dec 8 2026 11:27 AM MT.
+  // Cashew, three case types kept separate, each single flavor or half and half:
+  //   CMC6  = MC Cashew (official packaging): 12 boxes of 6 pack = 72 bags
+  //   CMC12 = MC 12 pack: 6 boxes of 12 pack = 72 bags
+  //   CMC24 = Supplier MC: 6 boxes of 24 pack = 144 bags
+  //   Half and half splits the bags equally between NUTS-BBQ and NUTS-CINNAMONCHURRO.
+  // Displays are 48 bags of 4oz. Standard is 12 each of Cheddar Jalapeno, Backyard BBQ,
+  // Cinnamon Churro and Garlic Parmesan (same as the 4VAR 48PC rule in demand.js).
+  // Single-flavor displays (Dill Pickle, Cracked Pepper, OG Original, Ranch) use 48 bags:
+  // ASSUMED from Adri's note, no OS data shows another count. Good Good Salt & Vinegar
+  // display is 48 bags (Adri).
+  var MULTI = (function () {
+    var m = {};
+    var cases = [["CMC6", "MC Cashew (12 x 6 pack)", 72], ["CMC12", "MC 12 pack (6 x 12 pack)", 72], ["CMC24", "Supplier MC (6 x 24 pack)", 144]];
+    cases.forEach(function (c) {
+      m[c[0] + "-BBQ"] = { label: "Cashew " + c[1] + " - " + CASH_FLAVORS.BBQ + " (" + c[2] + " bags)", parts: [["NUTS-BBQ", c[2]]] };
+      m[c[0] + "-CINNAMONCHURRO"] = { label: "Cashew " + c[1] + " - " + CASH_FLAVORS.CINNAMONCHURRO + " (" + c[2] + " bags)", parts: [["NUTS-CINNAMONCHURRO", c[2]]] };
+      m[c[0] + "-HALF"] = { label: "Cashew " + c[1] + " - Half and half (" + (c[2] / 2) + " Backyard BBQ + " + (c[2] / 2) + " Cinnamon Churro Honey Roasted)", parts: [["NUTS-BBQ", c[2] / 2], ["NUTS-CINNAMONCHURRO", c[2] / 2]] };
+    });
+    m["DSP-STD"] = { label: "Display Standard 48 (12 each Cheddar Jalapeno, Backyard BBQ, Cinnamon Churro, Garlic Parmesan)", parts: [["B4-S07", 12], ["B4-S03", 12], ["B4-S02", 12], ["B4-S04", 12]] };
+    [["S05", "Dill Pickle"], ["S06", "Cracked Pepper"], ["S01", "OG Original"], ["S08", "Ranch"], ["L03", "Good Good Salt & Vinegar"]].forEach(function (f) {
+      m["DSP-" + f[0]] = { label: "Display " + f[1] + " 48 (48 bags)", parts: [["B4-" + f[0], 48]] };
+    });
+    return m;
+  })();
+  function multiFor(code) { return MULTI[String(code || "").toUpperCase()] || null; }
   function isStdMasterBag(code) {
     code = String(code || "");
     return /^B4-S\d{2}$/i.test(code) || new RegExp("^B4-(" + STD_LIMITED + ")$", "i").test(code);
@@ -288,8 +314,6 @@
     if (m) return "B15-S" + m[1];
     m = code.match(/^DTBOX-([A-Z]+)$/i);
     if (m && DT_BOX_FLAVORS.indexOf(m[1].toUpperCase()) >= 0) return "DT275-" + m[1].toUpperCase();
-    m = code.match(/^MCCASH-([A-Z]+)$/i);
-    if (m && CASH_FLAVORS[m[1].toUpperCase()]) return "NUTS-" + m[1].toUpperCase();
     return "";
   }
   function masterCasePacks(code) {
@@ -297,15 +321,12 @@
     if (isStdMasterCode(code)) return 72;
     if (/^MC15-S\d{2}$/i.test(code)) return 216;
     if (/^DTBOX-/i.test(code) && masterCaseBag(code)) return 16;
-    if (/^MCCASH-/i.test(code) && masterCaseBag(code)) return 144;
     return 1;
   }
   // Row label for a returned case of a non-standard format, so the log says what the case was.
   function caseLabel(code, target) {
     var packs = masterCasePacks(code);
     var nm = String(target.name || target.flavor || code);
-    var m = code.match(/^MCCASH-([A-Z]+)$/i);
-    if (m) return "Master Case Cashew - " + CASH_FLAVORS[m[1].toUpperCase()] + " (" + packs + " bags)";
     if (/^DTBOX-/i.test(code)) return "Dollar Tree Box - " + nm.replace(/^Dollar Tree 2\.75oz - /i, "").replace(/\s*\(UPC[^)]*\)\s*$/i, "") + " 2.75oz (" + packs + " bags)";
     return "Master Case 1.5oz - " + nm.replace(/^Bags 1\.5oz - /i, "") + " (" + packs + " bags)";
   }
@@ -321,13 +342,25 @@
     if (!sku || !(qty > 0)) return out;
     if (String(sku).indexOf("ITEM:") === 0) {
       var code = String(sku).slice(5);
+      var multi = multiFor(code);
+      if (multi) {
+        out.item_code = code.toUpperCase();
+        out.product = multi.label;
+        multi.parts.forEach(function (pp) {
+          var it = database && database.itemByCode ? database.itemByCode(pp[0]) : null;
+          if (it) out.parts.push({ item_id: it.id, item: it, qty: qty * pp[1] });
+        });
+        out.tracked = out.parts.length === multi.parts.length;
+        if (!out.tracked) out.parts = [];
+        return out;
+      }
       var bag = masterCaseBag(code);
       var mcItem = bag && database && database.itemByCode ? database.itemByCode(bag) : null;
       var appItem = database && database.itemByCode ? database.itemByCode(code) : null;
       var target = mcItem || appItem;
       out.item_code = code;
       out.product = target ? (target.name || target.flavor || code) : code;
-      if (target && /^(MC15|DTBOX|MCCASH)-/i.test(code)) out.product = caseLabel(code, target);
+      if (target && /^(MC15|DTBOX)-/i.test(code)) out.product = caseLabel(code, target);
       if (isStdMasterCode(code) && !target) out.product = "Master Case (Standard) - " + code;
       if (target) {
         out.tracked = true;
@@ -400,7 +433,10 @@
   }
   // Names people use for the same item. Shown next to the option so a search for
   // either name finds the same item (Chrome matches the option label as well).
-  var ALIASES = { "Box - MC Cashew": "Empty box only, no flavor. For cashew cases by flavor search Master Case Cashew", "B4-L02": "PCA Pizza", "MCS-L02": "PCA Pizza", "B4-L04": "ARod Honey BBQ", "MCS-L04": "ARod Honey BBQ" };
+  var ALIASES = { "Box - MC Cashew": "Empty box only, no flavor. For a cashew case with bags search Cashew", "B4-L02": "PCA Pizza", "MCS-L02": "PCA Pizza", "B4-L04": "ARod Honey BBQ", "MCS-L04": "ARod Honey BBQ" };
+  ALIASES["TMP-ADV-12DAYSGREEN"] = "12 Days, 12 flavors. Counts as 1 calendar";
+  ALIASES["TMP-ADV-24DAYSGREEN"] = "24 Days, 24 flavors. Counts as 1 calendar";
+  ALIASES["DISPLAY-4OZ"] = "Empty display only. For a display with bags search Display";
   function optHtml(value, code) {
     var al = ALIASES[String(code || "")];
     return '<option value="' + esc(value) + '"' + (al ? ' label="' + esc(al) + '"' : "") + "></option>";
@@ -446,10 +482,9 @@
         var fl = String(i.name || s).replace(/^Dollar Tree 2\.75oz - /i, "").replace(/\s*\(UPC[^)]*\)\s*$/i, "");
         return optHtml("Dollar Tree Box 2.75oz (16 bags) - " + fl + " (ITEM:DTBOX-" + s + ")", "DTBOX-" + s);
       }).join("");
-    var cash = Object.keys(CASH_FLAVORS).filter(function (k) { return present["NUTS-" + k]; })
-      .map(function (k) {
-        return optHtml("Master Case Cashew - " + CASH_FLAVORS[k] + " (144 bags) (ITEM:MCCASH-" + k + ")", "MCCASH-" + k);
-      }).join("");
+    var multis = Object.keys(MULTI).filter(function (k) {
+      return MULTI[k].parts.every(function (pp) { return present[pp[0]]; });
+    }).map(function (k) { return optHtml(MULTI[k].label + " (ITEM:" + k + ")", k); }).join("");
     // Displays, advent calendars, boxes, bins and other packaging formats that exist as items.
     var mats = items.filter(function (i) {
       var c = String(i.category || "").toLowerCase();
@@ -462,7 +497,7 @@
       seen[i.code || i.id] = 1;
       return optHtml((i.name || i.id) + " (ITEM:" + (i.code || i.id) + ")", i.code);
     }).join("");
-    return packs + bags + masters + std + mc15 + dtbox + cash + mats;
+    return packs + bags + masters + std + mc15 + dtbox + multis + mats;
   }
   function blankDraft() {
     return {
@@ -1209,6 +1244,7 @@
     parseSku: parseSku,
     masterCaseBag: masterCaseBag,
     masterCasePacks: masterCasePacks,
+    multiFor: multiFor,
     skuOptions: skuOptions,
     SCHEMA_SQL: SCHEMA_SQL,
     CONDITIONS: CONDITIONS,
