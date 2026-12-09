@@ -267,6 +267,8 @@
     if (/cooper\s*booth/i.test(p)) return "Cooper Booth";
     if (/walmart/i.test(p)) return "Walmart";
     if (/kroger/i.test(p)) return "The Kroger Company";
+    if (/dollar\s*-?\s*tree/i.test(p)) return "Dollar Tree";
+    if (/greenbrier\s+international/i.test(p)) return "Dollar Tree";
     return p;
   }
 

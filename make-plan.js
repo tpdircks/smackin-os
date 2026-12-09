@@ -10,7 +10,15 @@
   // 4 oz seed and cashew masters (12pk and 6pk) are 72 bags. Mini buckets are 24.
   // Cashew bucket (24) is a different SKU and is not a demand pack.
   // v328 (TSO-16): bucket15 is the 54 x 1.5 oz variety bucket (VP48). One unit is 54 bags.
-  var PACK_BAGS = { seed4: 72, minibucket: 24, cashew: 72, bucket15: 54 };
+  // 2.75 oz Dollar Tree cases are 16 bags. A finished pallet is 200 cases (3,200 bags).
+  var PACK_BAGS = { seed4: 72, minibucket: 24, cashew: 72, bucket15: 54, dt275: 16 };
+  var DT_PALLET_BAGS = 3200;
+  var DT_SKU_FLAVOR = {
+    "DT275-BBQ": "Backyard BBQ 2.75 oz",
+    "DT275-CINNAMON": "Cinnamon Churro 2.75 oz",
+    "DT275-GARLIC": "Garlic Parmesan 2.75 oz",
+    "DT275-LEMONPEPPER": "Lemon Pepper 2.75 oz"
+  };
   var FILM_HOLD = 100000;
   var DT_REFUSED = 332800;
   var BAGS_PER_BATCH_4 = 400;
@@ -46,6 +54,10 @@
   }
   function palletsOf(bags) {
     return Math.round(num(bags) / BAGS_PER_PALLET * 10) / 10;
+  }
+  function palletsOfPack(bags, pack) {
+    var per = pack === "dt275" ? DT_PALLET_BAGS : BAGS_PER_PALLET;
+    return Math.round(num(bags) / per * 10) / 10;
   }
   function parseDue(v) {
     var s = String(v || "").trim();
@@ -456,13 +468,40 @@
 
   function linePack(line) {
     var notes = String(line && line.notes || "");
-    var tag = /\[\[PACK:(seed4|cashew|minibucket|bucket15)\]\]/.exec(notes);
+    var tag = /\[\[PACK:(seed4|cashew|minibucket|bucket15|dt275)\]\]/.exec(notes);
     if (tag) return tag[1];
     var code = String(line && line.flavor_code || "");
     var flavor = String(line && line.flavor || "");
+    if (/^DT275-/i.test(code) || /2\.75\s*oz/i.test(flavor)) return "dt275";
     if (code === "NUTS-BBQ" || code === "NUTS-CINNAMONCHURRO" || /^cashews?\b/i.test(flavor)) return "cashew";
     if (code === "SMA77037" || /mini\s*bucket/i.test(flavor)) return "minibucket";
     return "seed4";
+  }
+  function defaultPack(flavor) {
+    var f = String(flavor || "");
+    if (f.indexOf("Cashews") === 0) return "cashew";
+    if (f === "Mini Bucket Mixed") return "minibucket";
+    if (/2\.75\s*oz/i.test(f)) return "dt275";
+    return "seed4";
+  }
+  // Ready-to-ship rows from dollar_tree_finished_goods. Units are bags.
+  // A blank unit count uses cases times 16. Shipped pallets stay out.
+  // The Oct 28 dollartree275 stock rows are a different, unconfirmed count.
+  function dtFinishedOnHand(rows) {
+    var by = {};
+    (rows || []).forEach(function (row) {
+      if (!row) return;
+      var st = String(row.status || "");
+      if (st && st !== "ready_to_ship") return;
+      var flavor = DT_SKU_FLAVOR[String(row.sku || "")];
+      if (!flavor) return;
+      var units = num(row.units);
+      var cases = num(row.cases);
+      var bags = units > 0 ? units : (cases > 0 ? round3(cases * PACK_BAGS.dt275) : 0);
+      if (!(bags > 0)) return;
+      by[flavor] = round3((by[flavor] || 0) + bags);
+    });
+    return by;
   }
   function cashewOnHand(items, stock) {
     var by = { "Cashews BBQ": 0, "Cashews Cinnamon Churro": 0 };
@@ -534,6 +573,7 @@
     var film = filmFor(input.items || [], input.stock || []);
     var seas = seasoningFor(input.items || [], input.stock || []);
     var dt = dollarTree(input.items || [], input.stock || []);
+    var dtHand = dtFinishedOnHand(input.dtFinished || []);
     var wip = wipHook(input.purchaseOrders || []);
     var recipe = input.recipe || (root.RECIPE_LOOKUP || null);
 
@@ -596,9 +636,10 @@
     ["Cashews BBQ", "Cashews Cinnamon Churro", "Mini Bucket Mixed"].forEach(function (f) {
       if (names.indexOf(f) < 0 && (demand[f] || (f.indexOf("Cashews") === 0 && cashews[f] > 0) || (f === "Mini Bucket Mixed" && minis > 0))) names.push(f);
     });
-    Object.keys(demand).forEach(function (f) { if (demand[f].pack === "bucket15" && names.indexOf(f) < 0) names.push(f); });
+    Object.keys(demand).forEach(function (f) { if ((demand[f].pack === "bucket15" || demand[f].pack === "dt275") && names.indexOf(f) < 0) names.push(f); });
+    Object.keys(dtHand).forEach(function (f) { if (names.indexOf(f) < 0 && dtHand[f] > 0) names.push(f); });
     var flavors = names.map(function (f) {
-      var d = demand[f] || { sps: 0, ecom: 0, pack: f.indexOf("Cashews") === 0 ? "cashew" : (f === "Mini Bucket Mixed" ? "minibucket" : "seed4"), target: 0 };
+      var d = demand[f] || { sps: 0, ecom: 0, pack: defaultPack(f), target: 0 };
       var pack = d.pack || "seed4";
       var dem = round3(d.sps + d.ecom);
       var oh = 0;
@@ -606,6 +647,7 @@
       if (pack === "cashew") oh = num(cashews[f] || 0);
       else if (pack === "minibucket") oh = num(minis);
       else if (pack === "bucket15") oh = 0;
+      else if (pack === "dt275") oh = num(dtHand[f] || 0);
       else {
         eachMatch(hand.byFlavor, f, function (row) { oh = round3(oh + num(row.bags)); });
         eachMatch(staged, f, function (bags) { stagedBags = round3(stagedBags + num(bags)); });
@@ -648,7 +690,7 @@
         toProduce: produce,
         demandCases: casesOf(dem, pack),
         cases: casesOf(produce, pack),
-        pallets: palletsOf(produce),
+        pallets: palletsOfPack(produce, pack),
         film: filmConfirmed,
         filmHeld: filmHeld,
         seasoning: seasLbs,
@@ -680,13 +722,14 @@
       return {
         required: required,
         covered: covered,
-        headline: { demand: demandBags, onHand: onHandBags, toProduce: produceBags, cases: casesOf(produceBags, packId), pallets: palletsOf(produceBags) }
+        headline: { demand: demandBags, onHand: onHandBags, toProduce: produceBags, cases: casesOf(produceBags, packId), pallets: palletsOfPack(produceBags, packId) }
       };
     }
     var packs = [
-      Object.assign({ id: "seed4", title: "4 oz seed" }, roll(flavors.filter(function (r) { return r.pack !== "cashew" && r.pack !== "minibucket" && r.pack !== "bucket15"; }), "seed4")),
+      Object.assign({ id: "seed4", title: "4 oz seed" }, roll(flavors.filter(function (r) { return r.pack !== "cashew" && r.pack !== "minibucket" && r.pack !== "bucket15" && r.pack !== "dt275"; }), "seed4")),
       Object.assign({ id: "cashew", title: "Cashews" }, roll(flavors.filter(function (r) { return r.pack === "cashew"; }), "cashew")),
-      Object.assign({ id: "minibucket", title: "Mini buckets" }, roll(flavors.filter(function (r) { return r.pack === "minibucket"; }), "minibucket"))
+      Object.assign({ id: "minibucket", title: "Mini buckets" }, roll(flavors.filter(function (r) { return r.pack === "minibucket"; }), "minibucket")),
+      Object.assign({ id: "dt275", title: "2.75 oz" }, roll(flavors.filter(function (r) { return r.pack === "dt275"; }), "dt275"))
     ];
     var bucketRows = flavors.filter(function (r) { return r.pack === "bucket15"; });
     if (bucketRows.length) packs.push(Object.assign({ id: "bucket15", title: "1.5 oz variety buckets" }, roll(bucketRows, "bucket15")));
@@ -750,7 +793,7 @@
       notes.push("Exception: " + g.partner + " PO " + g.po + " ship date " + prettyDay(g.ship) + " is before this week. Its " + fmt(g.bags) + " bags (" + fmt(g.lines) + " lines) are not counted as demand. Confirm in SPS whether it shipped. The lines were not closed.");
     });
     if (bucketRows.length) notes.push("1.5 oz variety buckets (VP48) are 54 bags per bucket and are not netted against 4 oz seed.");
-    notes.push("Dollar Tree 2.75 oz is display only and is not netted against demand.");
+    notes.push("2.75 oz is its own pack, 16 bags per case. Dollar Tree DT275 lines are not in the 4 oz seed total. On hand is ready-to-ship finished cases (200 cases, 3,200 bags per pallet), the same pallet ledger 2.75 oz Finished Cases uses. The 4 oz row for that flavor is unchanged.");
     if (dt.refused) notes.push("The unconfirmed 332,800 Dollar Tree units were not used.");
     flavors.forEach(function (r) {
       if (r.toProduce > 0 && r.seasoningNeed > r.seasoning + 0.05) {
@@ -1001,12 +1044,22 @@
       plan.otherLines.map(function (r) {
         return "<tr><td>" + esc(r.partner) + "</td><td>" + esc(r.po) + "</td><td>" + esc(r.dc) + "</td><td>" + esc(r.due) + "</td><td>" + esc(r.flavor) + "</td><td class=\"right\">" + fmt(r.bags) + "</td></tr>";
       }).join("") + "</tbody></table></div>" : "<p class=\"hint\">No non-Target lines in open demand.</p>";
-    var dtRows = plan.dollarTree.rows.length ? "<ul>" + plan.dollarTree.rows.map(function (r) {
-      return "<li>" + esc(r.flavor) + ": " + fmt(r.units) + " units (2.75 oz)</li>";
-    }).join("") + "</ul>" : "<p class=\"hint\">No Dollar Tree 2.75 oz units in usable stock.</p>";
+    var dtPack = (plan.packs || []).filter(function (p) { return p.id === "dt275"; })[0];
+    var dtBody = "";
+    if (dtPack) {
+      dtBody = (dtPack.required || []).concat(dtPack.covered || []).map(function (r) {
+        return "<tr><td>" + esc(r.flavor) + "</td><td>" + esc(r.code) + "</td><td class=\"right\">" + fmt(r.demand) + "</td><td class=\"right\">" + fmt(r.onHand) + "</td><td class=\"right\"><b>" + fmt(r.toProduce) + "</b></td><td class=\"right\">" + fmt(r.cases) + "</td></tr>";
+      }).join("");
+    }
+    var dtTable = dtBody
+      ? '<div class="tblwrap"><table><thead><tr><th>Flavor</th><th>Code</th><th class="right">Demand</th><th class="right">On hand</th><th class="right">To produce</th><th class="right">Cases</th></tr></thead><tbody>' + dtBody + "</tbody></table></div>"
+      : "<p class=\"hint\">No open 2.75 oz demand.</p>";
+    var stale = "";
+    if (plan.dollarTree && plan.dollarTree.refused) stale = "<p class=\"hint\">The unconfirmed 332,800 units were not used.</p>";
+    else if (plan.dollarTree && plan.dollarTree.total > 0) stale = "<p class=\"hint\">Older bag note still on the item stock rows: " + plan.dollarTree.rows.map(function (r) { return esc(r.flavor) + " " + fmt(r.units); }).join(", ") + ". That note is not the finished-case on hand.</p>";
     var folds = '<details class="card"><summary><b>Target flavor by PO</b></summary>' + matrix + "</details>" +
       '<details class="card"><summary><b>Non-Target PO, ship-to, and due</b></summary>' + other + "</details>" +
-      '<div class="card"><h2 class="sub2">Dollar Tree 2.75 oz (display only)</h2><p class="hint">Not netted against 4 oz demand. The unconfirmed 332,800 units are not used.</p>' + dtRows + "</div>";
+      '<div class="card"><h2 class="sub2">2.75 oz</h2><p class="hint">16 bags per case. On hand is ready-to-ship finished cases. Not included in the 4 oz seed total. The 4 oz flavor rows stay as they are.</p>' + dtTable + stale + "</div>";
     var css = "<style>.mp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}.mp-produce td{background:#FFF6E0}.mp-blocked td{background:#FDECEC}.mp-covered td{background:#EAF6EE}</style>";
     return css + head + fulfillmentStrip(plan) + req + cov + cust + strip + note + folds;
   }
@@ -1030,7 +1083,7 @@
     var produceAll = 0;
     (plan.packs || []).forEach(function (p) { produceAll = round3(produceAll + p.headline.toProduce); });
     return '<div class="card" data-slot="demandsched"><h2>Production Schedule</h2>' +
-      '<p class="hint">Same Make Plan numbers. To produce drops staged POs and Target staged stock the same way. Cases use the pack (4 oz and cashews 72, mini buckets 24). Pallets are 2,500 bags.</p>' +
+      '<p class="hint">Same Make Plan numbers. To produce drops staged POs and Target staged stock the same way. Cases use the pack (4 oz and cashews 72, mini buckets 24, 2.75 oz 16). Pallets are 2,500 bags, and 2.75 oz pallets are 200 cases (3,200 bags).</p>' +
       dataBanner(plan) +
       '<p style="font-size:18px;margin:8px 0"><b>To produce</b> ' + fmt(h.toProduce) + " bags (" + fmt(h.cases) + " cs / " + h.pallets + " pallets)</p>" +
       (packLine ? '<p class="hint">' + packLine + "</p>" : "") +
@@ -1082,7 +1135,8 @@
       mapRow: root.ECOM && root.ECOM.mapRow,
       recipe: root.RECIPE_LOOKUP,
       loadSnapshot: snap,
-      spsRefresh: snap && (snap.at || (snap.current && snap.current.at)) || ""
+      spsRefresh: snap && (snap.at || (snap.current && snap.current.at)) || "",
+      dtFinished: DB && DB.dtFinished ? DB.dtFinished() : []
     });
   }
 
