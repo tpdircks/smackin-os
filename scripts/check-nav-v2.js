@@ -95,7 +95,7 @@ eq(src.indexOf("@media(max-width:900px){#deptbar{display:grid;grid-template-colu
 // Versions.
 var html = read("index.html");
 eq(html.indexOf('src="dept-homes.js?b=48"') > 0 && html.indexOf('src="simple-home.js?b=6"') > 0 && html.indexOf('src="inout-hubs.js?b=5"') > 0 && html.indexOf('src="smk-viz.js?b=4"') > 0 && html.indexOf('src="sw-escape.js?b=55"') > 0, "cache bust on changed files");
-eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v349"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v349", "v335");
+eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v350"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v350", "v335");
 
 if (failed) { console.log(failed + " nav check(s) failed"); process.exit(1); }
 console.log("nav v2 ok");

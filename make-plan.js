@@ -545,11 +545,69 @@
     return names;
   }
 
+  var LA_EACH = [
+    { re: /\bbbq\b|backyard/i, flavor: "Backyard BBQ 2.75 oz", code: "DT275-BBQ" },
+    { re: /garlic|parm/i, flavor: "Garlic Parmesan 2.75 oz", code: "DT275-GARLIC" },
+    { re: /cinnamon|churro/i, flavor: "Cinnamon Churro 2.75 oz", code: "DT275-CINNAMON" },
+    { re: /lemon/i, flavor: "Lemon Pepper 2.75 oz", code: "DT275-LEMONPEPPER" }
+  ];
+  // The order board marks a shipped order Complete. Shipped and Fulfilled are
+  // the same exit. Open and New stay in the plan even if the ship-by date passed.
+  function orderShipped(status) {
+    var s = String(status || "").trim().toLowerCase();
+    return s === "complete" || s === "completed" || s === "shipped" || s === "fulfilled" || s === "delivered" || s === "cancelled" || s === "canceled" || s === "closed";
+  }
+  // LA Foods 2.75 oz lives on orders, not demand_lines. The note says
+  // "1,600 each BBQ/Garlic Parm/Churro" and "16/2.75oz". A 4 oz LA Foods
+  // note is not this pack. Finished cases are not reduced until a pallet
+  // is marked shipped, so these open orders are extra demand, not a second
+  // subtraction of the same cases.
+  function laFoodsDemand(orders, existingLines) {
+    var have = {};
+    (existingLines || []).forEach(function (line) {
+      if (!/la\s*foods/i.test(String(line && line.partner || ""))) return;
+      if (orderShipped(line && line.status)) return;
+      have[String(line.po || "") + "\n" + norm(line.flavor)] = 1;
+    });
+    var out = [];
+    (orders || []).forEach(function (order) {
+      if (!order || !/la\s*foods/i.test(String(order.customer || order.partner || ""))) return;
+      if (orderShipped(order.status)) return;
+      var notes = String(order.notes || "");
+      if (!/2\.75/.test(notes)) return;
+      var each = /([\d,]+)\s+each\s+([^.)\n]+)/i.exec(notes);
+      if (!each) return;
+      var cases = num(String(each[1]).replace(/,/g, ""));
+      if (!(cases > 0)) return;
+      var named = each[2];
+      var po = String(order.customer_po || order.po || "");
+      var shipBy = /ship by\s+(\d{1,2}\/\d{1,2}\/\d{2,4})/i.exec(notes);
+      LA_EACH.forEach(function (slot) {
+        if (!slot.re.test(named)) return;
+        if (have[po + "\n" + norm(slot.flavor)]) return;
+        out.push({
+          partner: "LA Foods",
+          po: po,
+          flavor: slot.flavor,
+          flavor_code: slot.code,
+          bags: round3(cases * PACK_BAGS.dt275),
+          cases: cases,
+          status: "Open",
+          notes: "[[PACK:dt275]] [[LAFOODS]]",
+          due_date: shipBy ? shipBy[1] : "",
+          source: "order"
+        });
+      });
+    });
+    return out;
+  }
+
   function build(input) {
     input = input || {};
     var now = input.now || new Date();
     var week = weekMonday(now);
-    var split = splitLines(input.lines || [], now);
+    var laLines = laFoodsDemand(input.orders, input.lines);
+    var split = splitLines((input.lines || []).concat(laLines), now);
     var mapRow = input.mapRow;
     if (!mapRow && root.ECOM && typeof root.ECOM.mapRow === "function") mapRow = root.ECOM.mapRow;
     var ecom = ecomFromShipping(input.shipping || [], mapRow);
@@ -793,7 +851,7 @@
       notes.push("Exception: " + g.partner + " PO " + g.po + " ship date " + prettyDay(g.ship) + " is before this week. Its " + fmt(g.bags) + " bags (" + fmt(g.lines) + " lines) are not counted as demand. Confirm in SPS whether it shipped. The lines were not closed.");
     });
     if (bucketRows.length) notes.push("1.5 oz variety buckets (VP48) are 54 bags per bucket and are not netted against 4 oz seed.");
-    notes.push("2.75 oz is its own pack, 16 bags per case. Dollar Tree DT275 lines are not in the 4 oz seed total. On hand is ready-to-ship finished cases (200 cases, 3,200 bags per pallet), the same pallet ledger 2.75 oz Finished Cases uses. The 4 oz row for that flavor is unchanged.");
+    notes.push("2.75 oz is its own pack, 16 bags per case. Dollar Tree DT275 lines and open LA Foods 2.75 oz orders are not in the 4 oz seed total. On hand is ready-to-ship finished cases (200 cases, 3,200 bags per pallet). That count is not reduced by an open order. An LA Foods order leaves this pack when it is marked complete, shipped, or fulfilled.");
     if (dt.refused) notes.push("The unconfirmed 332,800 Dollar Tree units were not used.");
     flavors.forEach(function (r) {
       if (r.toProduce > 0 && r.seasoningNeed > r.seasoning + 0.05) {
@@ -1136,7 +1194,8 @@
       recipe: root.RECIPE_LOOKUP,
       loadSnapshot: snap,
       spsRefresh: snap && (snap.at || (snap.current && snap.current.at)) || "",
-      dtFinished: DB && DB.dtFinished ? DB.dtFinished() : []
+      dtFinished: DB && DB.dtFinished ? DB.dtFinished() : [],
+      orders: DB && DB.orders ? DB.orders() : []
     });
   }
 
