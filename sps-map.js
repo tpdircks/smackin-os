@@ -13,6 +13,9 @@
     // v346: Bass Pro ships to its Prairie du Chien DC. TradingPartnerId 563ALLSMACKINSU.
     "563ALLSMACKINSU": "Bass Pro"
   };
+  // Dollar Tree's bill-to on the 850 guide is Greenbrier International, Inc.
+  // The ship-to is the DC (Greenbrier DC 1, Olive Branch DC 2, ...) and is not the partner.
+  // Vendor 19615 is the vendor number on the 17 POs loaded 2026-12-09. DLTR is the EDI sender.
   var FLAVOR_CODES = {
     "OG Original": "S01", "Cinnamon Churro": "S02", "Backyard BBQ": "S03", "Garlic Parmesan": "S04",
     "Dill Pickle": "S05", "Cracked Pepper": "S06", "Cheddar Jalapeno": "S07", "Ranch": "S08",
@@ -66,6 +69,24 @@
   // 72-bag 4 oz case.
   var BAGS_PER_BUCKET15 = 54;
   var BUCKET15_UPC = { "085004786591": 1 };
+  // Dollar Tree 2.75 oz. 16 bags per case. Buyer part is the DT SKU.
+  // 850062557628 Lemon Pepper vendor item 210, DT SKU 437523.
+  // 850062557567 Garlic Parm 202 / 437527.
+  // 850062557857 Cinnamon Churro 201 / 437530.
+  // 850062557901 Backyard BBQ 203 / 437535.
+  var BAGS_PER_DT275 = 16;
+  var DT275_UPC = {
+    "850062557628": { flavor: "Lemon Pepper 2.75 oz", code: "DT275-LEMONPEPPER" },
+    "850062557567": { flavor: "Garlic Parmesan 2.75 oz", code: "DT275-GARLIC" },
+    "850062557857": { flavor: "Cinnamon Churro 2.75 oz", code: "DT275-CINNAMON" },
+    "850062557901": { flavor: "Backyard BBQ 2.75 oz", code: "DT275-BBQ" }
+  };
+  var DT275_BUYER = {
+    "437523": "850062557628",
+    "437527": "850062557567",
+    "437530": "850062557857",
+    "437535": "850062557901"
+  };
   var VARIETY_4PACK = ["Cinnamon Churro", "Garlic Parmesan", "Cheddar Jalapeno", "Backyard BBQ"];
   var BAGS_PER_VARIETY = 12;
   var DOC_LABEL = { "860": "860 PO Change", "850": "850 Purchase Order", "855": "855 Order Ack", "856": "856 Ship Notice", "810": "810 Invoice" };
@@ -111,13 +132,37 @@
     if (/kroger/i.test(p)) return "The Kroger Company";
     // v346: the Bass Pro 850 ship-to is its Prairie du Chien DC. The board and the manual rows say Bass Pro.
     if (/prairie\s*du\s*chien|bass\s*pro/i.test(p)) return "Bass Pro";
+    if (/dollar\s*-?\s*tree/i.test(p)) return "Dollar Tree";
+    if (/greenbrier\s+international/i.test(p)) return "Dollar Tree";
     return p;
   }
-  function partnerFromId(id, shipToName) {
+  function isDollarTree(id, vendor, addresses, notes) {
+    var key = String(id || "").trim().toUpperCase();
+    if (PARTNERS[key] === "Dollar Tree") return true;
+    if (/DLTR|DOLLARTREE|DOLLAR.?TREE/.test(key)) return true;
+    if (String(vendor || "").trim() === "19615") return true;
+    var names = [];
+    (Array.isArray(addresses) ? addresses : []).forEach(function (a) {
+      if (!a || String(a.AddressTypeCode || "").toUpperCase() === "ST") return;
+      if (a.AddressName) names.push(String(a.AddressName));
+    });
+    if (notes) names.push(String(notes));
+    var text = names.join("\n");
+    if (/dollar\s*-?\s*tree/i.test(text)) return true;
+    if (/greenbrier\s+international/i.test(text)) return true;
+    return false;
+  }
+  function partnerFromId(id, shipToName, ctx) {
+    ctx = ctx || {};
+    if (isDollarTree(id, ctx.vendor, ctx.addresses, ctx.notes)) return "Dollar Tree";
     var key = String(id || "").trim().toUpperCase();
     if (PARTNERS[key]) return PARTNERS[key];
     var named = cleanPartner(shipToName);
     return named || String(id || "").trim();
+  }
+  function partnerCall(id, shipName, header, vendor) {
+    var h = header || {};
+    return partnerFromId(id, shipName, { vendor: vendor, addresses: h.Address, notes: joinNotes(h.Notes) });
   }
   function addr(list, code) {
     var rows = Array.isArray(list) ? list : [];
@@ -378,7 +423,7 @@
     var summary = json.Summary || {};
     return {
       docType: "850", label: DOC_LABEL[isChange ? "860" : "850"], change: isChange,
-      partnerId: partnerId, partner: partnerFromId(partnerId, ship && ship.name),
+      partnerId: partnerId, partner: partnerCall(partnerId, ship && ship.name, h, oh.Vendor),
       pos: po ? [po] : [],
       vendor: String(oh.Vendor || "").trim(),
       poDate: String(oh.PurchaseOrderDate || ""),
@@ -414,7 +459,7 @@
     var po = String(ah.PurchaseOrderNumber || "").trim();
     return {
       docType: "855", label: DOC_LABEL["855"],
-      partnerId: partnerId, partner: partnerFromId(partnerId, ship && ship.name),
+      partnerId: partnerId, partner: partnerCall(partnerId, ship && ship.name, h, ah.Vendor),
       pos: po ? [po] : [],
       vendor: "", poDate: String(ah.PurchaseOrderDate || ""), purpose: "", poType: "", termsDays: null,
       shipTo: ship, billTo: null, dates: {}, headerNotes: joinNotes(h.Notes),
@@ -465,7 +510,7 @@
     });
     return {
       docType: "856", label: DOC_LABEL["856"],
-      partnerId: partnerId, partner: partnerFromId(partnerId, ship && ship.name),
+      partnerId: partnerId, partner: partnerCall(partnerId, ship && ship.name, h, sh.Vendor),
       pos: pos, vendor: "", poDate: "", purpose: "", poType: "", termsDays: null,
       shipTo: ship, billTo: null,
       dates: {}, headerNotes: joinNotes(h.Notes),
@@ -522,7 +567,7 @@
     var stated = reject ? null : decode810Total(summary && summary.TotalAmount, lineSum);
     return {
       docType: "810", label: DOC_LABEL["810"],
-      partnerId: partnerId, partner: partnerFromId(partnerId, ship && ship.name),
+      partnerId: partnerId, partner: partnerCall(partnerId, ship && ship.name, h, ih.Vendor),
       pos: po ? [po] : [],
       vendor: "", poDate: String(ih.PurchaseOrderDate || ""), purpose: "", poType: "",
       termsDays: num(terms.TermsNetDueDays),
@@ -746,9 +791,18 @@
   function buyerCode(line) {
     return String((line && (line.buyerItem || line.sku || line.vendorItem)) || "").toUpperCase();
   }
+  function dt275Spec(line) {
+    var upc = String((line && line.upc) || "");
+    if (DT275_UPC[upc]) return DT275_UPC[upc];
+    var buyer = buyerCode(line);
+    var via = DT275_BUYER[buyer];
+    if (via && DT275_UPC[via]) return DT275_UPC[via];
+    return null;
+  }
   function packKind(line) {
     var desc = String((line && line.description) || "");
     var buyer = buyerCode(line);
+    if (dt275Spec(line)) return "dt275";
     if (/SMA77037/.test(buyer) || /mini\s*bucket/i.test(desc)) return "minibucket";
     if (/SMA55478|SMA55479/.test(buyer) || /\bcashews?\b/i.test(desc)) return "cashew";
     if (isBucket15(line)) return "bucket15";
@@ -765,6 +819,18 @@
     var desc = line.description || "";
     var uom = line.uom || "";
     var kind = packKind(line);
+    if (kind === "dt275") {
+      var spec = dt275Spec(line);
+      var eaches275 = /each|^ea$|\bea\b/i.test(uom);
+      var cases275, bags275;
+      if (eaches275) { bags275 = qty; cases275 = Math.round(qty / BAGS_PER_DT275); }
+      else { cases275 = qty; bags275 = qty * BAGS_PER_DT275; }
+      return {
+        flavor: spec.flavor,
+        code: spec.code,
+        cases: cases275, bags: bags275, components: false, pack: "dt275"
+      };
+    }
     if (kind === "seed4" && isVarietyFourPack(desc)) {
       return { flavor: "Variety Pack", code: FLAVOR_CODES["Variety Pack"], cases: qty, bags: 0, components: true, packQty: qty, pack: "seed4" };
     }
@@ -1074,6 +1140,45 @@
   // Among duplicate SPS Feed rows for one partner+PO, keep the 850. That row's
   // notes include "vendor <number>". Later 856/810 copies can repeat that line
   // once the 850 is already stored, so the earliest of those rows is the 850.
+  function spsFeedUpc(notes) {
+    var m = /\[\[SPSFEED:[^:\]]*:(.*?)\]\]/.exec(String(notes || ""));
+    return m ? String(m[1]).trim() : "";
+  }
+  // A later /out 850 for a PO that was loaded by hand (partner Dollar Tree,
+  // [[SPSFEED:line:UPC]] and [[dt-load-1209]]) must update that row. Matching
+  // is the UPC, so a different line number still hits the same id.
+  function reuseDemandIds(planned, existing) {
+    var openByUpc = {};
+    (existing || []).forEach(function (row) {
+      if (!row || row.id == null || row.id === "") return;
+      var st = String(row.status || "Open");
+      if (st !== "Open" && st !== "New") return;
+      var upc = spsFeedUpc(row.notes);
+      if (!upc) return;
+      var tagged = /\[\[dt-load-1209\]\]/.test(String(row.notes || ""));
+      var prev = openByUpc[upc];
+      if (!prev || (tagged && !prev.tagged)) openByUpc[upc] = { id: row.id, tagged: tagged };
+    });
+    var used = {};
+    var map = {};
+    (planned || []).forEach(function (line) {
+      var upc = spsFeedUpc(line.notes);
+      var hit = upc && openByUpc[upc];
+      if (!hit || used[String(hit.id)]) return;
+      used[String(hit.id)] = 1;
+      map[line._key] = hit.id;
+    });
+    return map;
+  }
+  // Prefer the live SPS Feed order. A hand-loaded Dollar Tree order
+  // (entered_by SPS Sync, notes [[dt-load-1209]]) is the same PO and is updated in place.
+  function pickExistingOrder(rows) {
+    var list = (rows || []).filter(function (r) { return r && r.id != null && r.id !== ""; });
+    var feed = list.filter(function (r) { return String(r.entered_by || "") === "SPS Feed"; });
+    if (feed.length) return pickSpsOrderKeeper(feed);
+    var manual = list.filter(function (r) { return /\[\[dt-load-1209\]\]/.test(String(r.notes || "")); });
+    return manual.length ? manual[0] : null;
+  }
   function pickSpsOrderKeeper(rows) {
     var list = (rows || []).filter(function (r) { return r && r.id != null && r.id !== ""; });
     if (!list.length) return null;
@@ -1113,6 +1218,8 @@
     stateKey: stateKey,
     pgEq: pgEq,
     pickSpsOrderKeeper: pickSpsOrderKeeper,
+    reuseDemandIds: reuseDemandIds,
+    pickExistingOrder: pickExistingOrder,
     DOC_LABEL: DOC_LABEL
   };
   root.SPSMap = api;

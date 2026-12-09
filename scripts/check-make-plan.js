@@ -286,6 +286,127 @@ var stageSql = read("supabase/migrations/20261111150000_demand_po_stage.sql");
 assert(stageSql.indexOf("3942350") >= 0 && stageSql.indexOf("2026-11-19") >= 0 && stageSql.indexOf(keheNote) >= 0, "KeHE 3942350 is seeded staged");
 assert(stageSql.indexOf("'4012582'") < 0, "4012582 is not stored as a staged PO");
 
+var dtPlan = plan.build({
+  now: NOW,
+  lines: [
+    { partner: "Dollar Tree", po: "0001527625999001", flavor: "Lemon Pepper 2.75 oz", flavor_code: "DT275-LEMONPEPPER", bags: 3200, cases: 200, status: "Open", notes: "[[PACK:dt275]] [[SPSFEED:1:850062557628]] [[dt-load-1209]]", due_date: "2/1/2027" },
+    { partner: "Dollar Tree", po: "0001527625999001", flavor: "Backyard BBQ 2.75 oz", flavor_code: "DT275-BBQ", bags: 76800, cases: 4800, status: "Open", notes: "[[PACK:dt275]] [[SPSFEED:4:850062557901]] [[dt-load-1209]]", due_date: "2/1/2027" },
+    { partner: "Dollar Tree", po: "0001527625999001", flavor: "Cinnamon Churro 2.75 oz", flavor_code: "DT275-CINNAMON", bags: 76800, cases: 4800, status: "Open", due_date: "2/1/2027" },
+    { partner: "KeHE", po: "KLP", flavor: "Lemon Pepper", flavor_code: "S10", bags: 720, cases: 10, status: "Open", notes: "[[PACK:seed4]]", due_date: "11/19/2026" },
+    { partner: "KeHE", po: "KBBQ", flavor: "Backyard BBQ", flavor_code: "S03", bags: 1440, cases: 20, status: "Open", due_date: "11/19/2026" }
+  ],
+  items: [
+    { id: "BAG4-S10", category: "bag4", flavor: "Lemon Pepper" },
+    { id: "BAG4-S03", category: "bag4", flavor: "Backyard BBQ" },
+    { id: "DT275-BBQ", category: "dollartree275", flavor: "BBQ" }
+  ],
+  stock: [
+    { item_id: "BAG4-S10", location: "RECEIVING", qty: 5000 },
+    { item_id: "BAG4-S03", location: "RECEIVING", qty: 8000 },
+    { item_id: "DT275-BBQ", location: "RECEIVING", qty: 7920 }
+  ],
+  dtFinished: [
+    { sku: "DT275-BBQ", status: "ready_to_ship", cases: 10396, units: 166336 },
+    { sku: "DT275-CINNAMON", status: "ready_to_ship", cases: 795, units: 12720 },
+    { sku: "DT275-GARLIC", status: "ready_to_ship", cases: 9997, units: 159952 },
+    { sku: "DT275-LEMONPEPPER", status: "shipped", cases: 10, units: 160 }
+  ],
+  purchaseOrders: []
+});
+var seedPack = dtPlan.packs.filter(function (p) { return p.id === "seed4"; })[0];
+var ozPack = dtPlan.packs.filter(function (p) { return p.id === "dt275"; })[0];
+function packRow(pack, flavor) {
+  return (pack.required || []).concat(pack.covered || []).filter(function (r) { return r.flavor === flavor; })[0];
+}
+assert(dtPlan.headline.demand === 720 + 1440, "4 oz seed total does not include DT275 lines, got " + dtPlan.headline.demand);
+assert(seedPack.headline.demand === 2160, "seed pack demand is the 4 oz lines only");
+assert(ozPack && ozPack.headline.demand === 3200 + 76800 + 76800, "2.75 oz pack holds the DT275 bags");
+assert(plan.bagsPerCase("dt275") === 16, "2.75 oz is 16 bags per case");
+var lp4 = packRow(seedPack, "Lemon Pepper");
+var bbq4 = packRow(seedPack, "Backyard BBQ");
+assert(lp4 && lp4.pack === "seed4" && lp4.demand === 720 && lp4.onHand === 5000, "4 oz Lemon Pepper row is unchanged");
+assert(bbq4 && bbq4.pack === "seed4" && bbq4.demand === 1440 && bbq4.onHand === 8000, "4 oz Backyard BBQ row is unchanged");
+var lp275 = packRow(ozPack, "Lemon Pepper 2.75 oz");
+var bbq275 = packRow(ozPack, "Backyard BBQ 2.75 oz");
+var churro275 = packRow(ozPack, "Cinnamon Churro 2.75 oz");
+assert(lp275 && lp275.onHand === 0 && lp275.toProduce === 3200 && lp275.cases === 200, "shipped 2.75 oz pallets are not on hand");
+assert(bbq275 && bbq275.onHand === 166336 && bbq275.toProduce === 0, "2.75 oz BBQ nets against finished cases");
+assert(churro275 && churro275.onHand === 12720 && churro275.toProduce === 76800 - 12720, "2.75 oz churro shortfall uses finished cases");
+assert(!dtPlan.required.concat(dtPlan.covered).some(function (r) { return /2\.75/.test(r.flavor); }), "2.75 oz rows are not in the 4 oz required table");
+assert(dtPlan.dollarTree.total === 7920, "older Dollar Tree stock note stays off the finished-case count");
+assert(plan.view(dtPlan).indexOf("2.75 oz") >= 0 && plan.view(dtPlan).indexOf("Not included in the 4 oz seed total") >= 0, "Make Plan shows the 2.75 oz pack");
+
+function dt850(lines) {
+  return {
+    Header: {
+      OrderHeader: { TradingPartnerId: "DLTRALLSMACKINSU", PurchaseOrderNumber: "0001527625999001", Vendor: "19615", PurchaseOrderDate: "2026-11-13" },
+      Address: [
+        { AddressTypeCode: "BT", AddressName: "Greenbrier International, Inc." },
+        { AddressTypeCode: "ST", AddressName: "99001 Greenbrier DC 1", AddressLocationNumber: "99001" }
+      ],
+      Dates: [{ Date: "2027-02-01", DateTimeQualifier: "037" }]
+    },
+    LineItem: lines
+  };
+}
+function dtItem(no, qty, uom, upc, buyer, desc) {
+  return {
+    OrderLine: { LineSequenceNumber: String(no), OrderQty: qty, OrderQtyUOM: uom, PurchasePrice: 0.58, ConsumerPackageCode: upc, BuyerPartNumber: buyer },
+    PhysicalDetails: [{ PackValue: 16 }],
+    ProductOrItemDescription: [{ ProductDescription: desc }]
+  };
+}
+var dtMapped = SPS.mapDocument(dt850([
+  dtItem(1, 200, "CA", "850062557628", "437523", "LEMON PEPPER SNFLWR SD 2.75Z"),
+  dtItem(2, 3200, "EA", "850062557567", "437527", "GRLC PARM"),
+  dtItem(3, 200, "CA", "850062557857", "437530", "CINN CHRO"),
+  dtItem(4, 200, "CA", "850062557901", "437535", "BKYRD BBQ")
+]));
+assert(dtMapped.partner === "Dollar Tree", "Dollar Tree partner is not the ship-to DC, got " + dtMapped.partner);
+var dtState = Object.values(SPS.interpret([{ json: dt850([
+  dtItem(1, 200, "CA", "850062557628", "437523", "LEMON PEPPER SNFLWR SD 2.75Z"),
+  dtItem(2, 3200, "EA", "850062557567", "437527", "GRLC PARM"),
+  dtItem(3, 200, "CA", "850062557857", "437530", "CINN CHRO"),
+  dtItem(4, 200, "CA", "850062557901", "437535", "BKYRD BBQ")
+]) }]).states)[0];
+var dtRows = SPS.buildDemand(dtState, "out");
+function dtByUpc(upc) { return dtRows.filter(function (r) { return r.notes.indexOf(":" + upc + "]]") >= 0; })[0]; }
+var lemon = dtByUpc("850062557628");
+var garlicDt = dtByUpc("850062557567");
+var churroDt = dtByUpc("850062557857");
+var bbqDt = dtByUpc("850062557901");
+assert(lemon && lemon.partner === "Dollar Tree" && lemon.flavor === "Lemon Pepper 2.75 oz" && lemon.flavor_code === "DT275-LEMONPEPPER" && lemon.bags === 3200 && lemon.cases === 200 && lemon.notes.indexOf("[[PACK:dt275]]") === 0, "Lemon Pepper UPC is DT275 at 16 per case");
+assert(garlicDt && garlicDt.flavor === "Garlic Parmesan 2.75 oz" && garlicDt.flavor_code === "DT275-GARLIC" && garlicDt.bags === 3200, "Garlic each qty stays bags");
+assert(churroDt && churroDt.flavor === "Cinnamon Churro 2.75 oz" && churroDt.flavor_code === "DT275-CINNAMON" && churroDt.bags === 3200, "Cinnamon Churro UPC");
+assert(bbqDt && bbqDt.flavor === "Backyard BBQ 2.75 oz" && bbqDt.flavor_code === "DT275-BBQ" && bbqDt.bags === 3200, "Backyard BBQ UPC is not the 4 oz flavor");
+assert(SPS.partnerFromId("UNKNOWN", "99002 Olive Branch DC 2") === "99002 Olive Branch DC 2", "a DC name alone is not Dollar Tree");
+assert(SPS.partnerFromId("X", "99005 Savannah DC 5", { vendor: "19615" }) === "Dollar Tree", "vendor 19615 is Dollar Tree");
+assert(SPS.partnerFromId("X", "Greenbrier DC 1", { addresses: [{ AddressTypeCode: "ST", AddressName: "Greenbrier DC 1" }, { AddressTypeCode: "BT", AddressName: "Greenbrier International, Inc." }] }) === "Dollar Tree", "bill-to Greenbrier International is Dollar Tree");
+var buyerOnly = SPS.buildDemand({ partner: "Dollar Tree", po: "P", orderLines: [{ lineNo: "1", qty: 10, uom: "CA", upc: "", buyerItem: "437523", description: "LEMON PEPPER" }] }, "out")[0];
+assert(buyerOnly.flavor_code === "DT275-LEMONPEPPER" && buyerOnly.bags === 160, "DT SKU 437523 maps without the UPC");
+var seedStill = SPS.buildDemand({ partner: "KeHE", po: "P", orderLines: [{ lineNo: "1", qty: 2, uom: "CA", upc: "850047865984", description: "6/12 4 oz Cheddar Jalapeno" }] }, "out")[0];
+assert(seedStill.flavor === "Cheddar Jalapeno" && seedStill.bags === 144 && seedStill.notes.indexOf("[[PACK:seed4]]") === 0, "a 4 oz UPC stays 72 bags");
+var manualId = "9f0c7525-9903-545a-8376-3a2dacfe5580";
+var reused = SPS.reuseDemandIds(dtRows, [
+  { id: manualId, status: "Open", notes: "[[PACK:dt275]] [[SPSFEED:line:850062557628]] [[dt-load-1209]]" },
+  { id: "closed-1", status: "Complete", notes: "[[SPSFEED:2:850062557567]] [[dt-load-1209]]" },
+  { id: "other", status: "Open", notes: "[[SPSFEED:9:850099999999]]" }
+]);
+assert(reused[lemon._key] === manualId, "a later 850 reuses the hand-loaded line id for that UPC");
+assert(!reused[garlicDt._key], "a Complete line is not reopened");
+var orderKeeper = SPS.pickExistingOrder([
+  { id: "a", entered_by: "SPS Sync", notes: "[[SPS]]\nLoaded [[dt-load-1209]]\n[[/SPS]]" },
+  { id: "b", entered_by: "someone", notes: "manual" }
+]);
+assert(orderKeeper && orderKeeper.id === "a", "the dt-load order is the keeper");
+var feedWins = SPS.pickExistingOrder([
+  { id: "a", entered_by: "SPS Sync", notes: "[[dt-load-1209]]" },
+  { id: "b", entered_by: "SPS Feed", notes: "[[SPS]]\nvendor 19615" }
+]);
+assert(feedWins && feedWins.id === "b", "an SPS Feed order wins over the hand load");
+assert(read("supabase/functions/sps-sync/index.js").indexOf("reuseDemandIds") >= 0 && read("supabase/functions/sps-sync/index.js").indexOf("pickExistingOrder") >= 0, "sps-sync uses the same match");
+assert(read("db.js").indexOf("dollar_tree_finished_goods") >= 0 && read("db.js").indexOf("dtFinished") >= 0, "Make Plan can read finished 2.75 oz cases");
+
 if (failed) {
   console.error(failed + " failed");
   process.exit(1);

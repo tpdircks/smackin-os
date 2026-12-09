@@ -2,6 +2,8 @@
 // Secrets: SPS_CLIENT_ID, SPS_CLIENT_SECRET, SPS_FOLDER (out).
 // Live /out approved by Troy on 2026-11-10. Reads new files from
 // /transactions/v5/data/out/ with GET only and never deletes or moves them.
+// This function loads the repo copies of sps-map.js and demand.js.
+// Redeploy sps-sync after those files change. There is no second bundled copy.
 import "../../../sps-map.js";
 import "../../../demand.js";
 import { getSpsToken } from "../_shared/sps-auth.mjs";
@@ -208,9 +210,9 @@ function unionFlags(states, keys) {
 }
 async function upsertOrder(state, folder, flagInfo) {
   if (!state.po) return { wrote: false };
-  var found = await rest("orders?select=id,notes,customer,customer_po&" + pgEq("customer_po", state.po) + "&" + pgEq("entered_by", "SPS Feed") + "&" + pgEq("customer", state.partner || "") + "&order=id.asc&limit=50");
-  if (found && found.length) {
-    var keeper = SPS.pickSpsOrderKeeper(found);
+  var found = await rest("orders?select=id,notes,customer,customer_po,entered_by&" + pgEq("customer_po", state.po) + "&" + pgEq("customer", state.partner || "") + "&order=id.asc&limit=50");
+  var keeper = SPS.pickExistingOrder(found);
+  if (keeper) {
     var row = SPS.buildOrder(state, folder, keeper.notes, flagInfo);
     await rest("orders?" + pgEq("id", keeper.id), {
       method: "PATCH",
@@ -359,18 +361,21 @@ async function nightlyPastDue() {
 async function replaceDemand(state, folder) {
   if (!state.po) return;
   var planned = SPS.buildDemand(state, folder);
+  // v328 (TSO-15): a re-import never reopens or replaces a line that is already
+  // Complete (or any other closed status). Those ids are left out of the upsert,
+  // so merge-duplicates cannot set them back to Open. Same ids, so no duplicates.
+  // A hand-loaded Dollar Tree line ([[dt-load-1209]], [[SPSFEED:line:UPC]]) keeps
+  // its id when the same PO arrives on /out, so the feed does not insert a second row.
+  var prior = await rest("demand_lines?select=id,status,notes&" + pgEq("imported_by", "SPS Feed") + "&" + pgEq("po", state.po) + "&" + pgEq("partner", state.partner || "") + "&limit=500");
+  var reuse = SPS.reuseDemandIds(planned, prior);
   var rows = [];
   for (var i = 0; i < planned.length; i++) {
     var copy = Object.assign({}, planned[i]);
     var key = copy._key;
     delete copy._key;
-    copy.id = await uuidNamed("demand|" + (state.partnerId || "") + "|" + state.po + "|" + key);
+    copy.id = reuse[key] || await uuidNamed("demand|" + (state.partnerId || "") + "|" + state.po + "|" + key);
     rows.push(copy);
   }
-  // v328 (TSO-15): a re-import never reopens or replaces a line that is already
-  // Complete (or any other closed status). Those ids are left out of the upsert,
-  // so merge-duplicates cannot set them back to Open. Same ids, so no duplicates.
-  var prior = await rest("demand_lines?select=id,status&" + pgEq("imported_by", "SPS Feed") + "&" + pgEq("po", state.po) + "&" + pgEq("partner", state.partner || "") + "&limit=500");
   var closedIds = {};
   (prior || []).forEach(function (r) {
     var st = String((r && r.status) || "Open");

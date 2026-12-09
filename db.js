@@ -26,7 +26,7 @@ window.DB = (function () {
   const seed = window.SMACKIN_SEED;
   let mode = "local";
   let sb = null;                  // supabase client
-  let cache = { items: [], suppliers: [], stock: [], pos: [], log: [], seasLots: [], orders: [], rdRequests: [], supplierPos: [], orderDocs: [], consumption: [], seedLots: [], stockBuild: {}, shippingLog: [], receivingLog: [], improvements: [], prodDays: [], prodPallets: [], refDocs: [], demandLines: [], demandPoStage: [], returnsLog: [], prodOut: [], lineStatus: [], forecast: [], ecomDemand: [], maintenance: [], fulfillmentDaily: [] };
+  let cache = { items: [], suppliers: [], stock: [], pos: [], log: [], seasLots: [], orders: [], rdRequests: [], supplierPos: [], orderDocs: [], consumption: [], seedLots: [], stockBuild: {}, shippingLog: [], receivingLog: [], improvements: [], prodDays: [], prodPallets: [], refDocs: [], demandLines: [], demandPoStage: [], dtFinished: [], returnsLog: [], prodOut: [], lineStatus: [], forecast: [], ecomDemand: [], maintenance: [], fulfillmentDaily: [] };
   let subscribers = [];
 
   function emit() { subscribers.forEach(fn => { try { fn(); } catch (e) {} }); }
@@ -93,6 +93,7 @@ window.DB = (function () {
   function maintenance() { return cache.maintenance || []; }
   function fulfillmentDaily() { return cache.fulfillmentDaily || []; }
   function demandLines() { return cache.demandLines || []; }
+  function dtFinished() { return cache.dtFinished || []; }
   function demandPoStage() { return cache.demandPoStage || []; }
   function stageEditorEmail(email) {
     var who = String(email || "");
@@ -457,6 +458,17 @@ window.DB = (function () {
         unit_price: Number(r.unit_price) || 0, due_date: r.due_date, load: r.load,
         status: r.status || "Open", notes: r.notes, imported_by: r.imported_by, created_at: r.created_at
       }));
+      try {
+        const dtf = await readRows(function () {
+          return sb.from("dollar_tree_finished_goods").select("sku,cases,units,status").eq("status", "ready_to_ship");
+        }, 2000);
+        cache.dtFinished = (dtf && dtf.data ? dtf.data : []).map(r => ({
+          sku: r.sku || "",
+          cases: r.cases == null || r.cases === "" ? null : Number(r.cases),
+          units: r.units == null || r.units === "" ? null : Number(r.units),
+          status: r.status || "ready_to_ship"
+        }));
+      } catch (e) { cache.dtFinished = []; }
       const lines = pl.data || [];
       cache.pos = (po.data || []).map(p => ({
         id: p.id, supplier: p.supplier, status: p.status, created: p.created_at,
@@ -3169,7 +3181,7 @@ window.DB = (function () {
 
   return {
     init, onChange, refresh: function () { return refreshFromCloud(true); }, get mode() { return mode; },
-    demandLines, demandPoStage, saveDemandPoStage, clearDemandPoStage, importDemand, reconcileDemandOpen, setDemandStatus, shipDemandPO, clearDemandBatch, clearAllDemand, remapDemandFlavors,
+    demandLines, demandPoStage, dtFinished, saveDemandPoStage, clearDemandPoStage, importDemand, reconcileDemandOpen, setDemandStatus, shipDemandPO, clearDemandBatch, clearAllDemand, remapDemandFlavors,
     productionOutput, addProdOutput, deleteProdOutput,
     lineStatus, addMachine, setLineStatus, deleteMachine,
     forecast,
