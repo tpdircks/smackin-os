@@ -89,8 +89,8 @@ assert(four.length === 5 && four[0].bags === 0, "4VAR 48PC still explodes and do
 
 assert(read("db.js").indexOf(', review " + reviewN') >= 0, "reconcile log counts review rows");
 assert(read("app.js").indexOf("left Open") >= 0 && read("app.js").indexOf("not-live-sps-open") < 0, "import copy no longer says a drop-off is closed");
-assert(read("build-id.txt").trim() === "smackin-inv-v349", "build id v345");
-assert(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v349"') >= 0, "service worker cache v345");
+assert(read("build-id.txt").trim() === "smackin-inv-v350", "build id v345");
+assert(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v350"') >= 0, "service worker cache v345");
 
 if (failed) {
   console.error(failed + " failed");

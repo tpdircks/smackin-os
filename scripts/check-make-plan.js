@@ -100,7 +100,7 @@ assert(read("app.js").indexOf("function viewMakePlan") >= 0 && read("app.js").in
 assert(read("app.js").indexOf("async function receive(item, qty, lot, op, meta)") < 0 || read("db.js").indexOf("async function receive(item, qty, lot, op, meta)") >= 0, "receive signature stays in db");
 assert(read("make-plan.js").indexOf(".insert(") < 0 && read("make-plan.js").indexOf(".update(") < 0 && read("make-plan.js").indexOf(".delete(") < 0, "plan does not write");
 assert(read("dept-homes.js").indexOf('primary: "makeplan"') >= 0, "Demand opens Make Plan");
-assert(read("index.html").indexOf("make-plan.js?b=8") >= 0, "script tag");
+assert(read("index.html").indexOf("make-plan.js?b=9") >= 0, "script tag");
 assert(read("service-worker.js").indexOf('"./make-plan.js"') >= 0, "precached");
 
 var refused = plan.build({
@@ -406,6 +406,74 @@ var feedWins = SPS.pickExistingOrder([
 assert(feedWins && feedWins.id === "b", "an SPS Feed order wins over the hand load");
 assert(read("supabase/functions/sps-sync/index.js").indexOf("reuseDemandIds") >= 0 && read("supabase/functions/sps-sync/index.js").indexOf("pickExistingOrder") >= 0, "sps-sync uses the same match");
 assert(read("db.js").indexOf("dollar_tree_finished_goods") >= 0 && read("db.js").indexOf("dtFinished") >= 0, "Make Plan can read finished 2.75 oz cases");
+
+var laNote732 = "Ship by 12/21/2026. REVISED 12/7: 4,800 cs (1,600 each BBQ/Garlic Parm/Churro) 16/2.75oz (76,800 bags) BB 8/1/2027. [[mirror-1208]]";
+var laNote915 = "Ship by 12/21/2026. NEW PO 12/7: 1,200 cs (400 each BBQ/Garlic Parm/Churro) 16/2.75oz (19,200 bags) BB 8/1/2027. [[mirror-1208]]";
+var laNote733 = "Ship by 12/21/2026. 82 cs (5,904 bags) 4 oz. [[mirror-1208]]";
+var laOrders = [
+  { customer: "LA Foods", customer_po: "113732", status: "Open", notes: laNote732 },
+  { customer: "LA Foods", customer_po: "113915", status: "Open", notes: laNote915 },
+  { customer: "LA Foods", customer_po: "113733", status: "Open", notes: laNote733 }
+];
+var laPlan = plan.build({
+  now: NOW,
+  lines: [
+    { partner: "KeHE", po: "KLP", flavor: "Lemon Pepper", flavor_code: "S10", bags: 720, cases: 10, status: "Open", notes: "[[PACK:seed4]]", due_date: "11/19/2026" }
+  ],
+  orders: laOrders,
+  dtFinished: [
+    { sku: "DT275-BBQ", status: "ready_to_ship", units: 166336 },
+    { sku: "DT275-GARLIC", status: "ready_to_ship", units: 159952 },
+    { sku: "DT275-CINNAMON", status: "ready_to_ship", units: 12720 }
+  ],
+  purchaseOrders: []
+});
+var laOz = laPlan.packs.filter(function (p) { return p.id === "dt275"; })[0];
+function laRow(flavor) {
+  return (laOz.required || []).concat(laOz.covered || []).filter(function (r) { return r.flavor === flavor; })[0];
+}
+assert(laPlan.headline.demand === 720, "LA Foods 2.75 oz stays out of the 4 oz seed total, got " + laPlan.headline.demand);
+assert(laOz.headline.demand === 96000, "open LA Foods 2.75 oz is 2,000 cases per flavor, got " + laOz.headline.demand);
+assert(laRow("Backyard BBQ 2.75 oz").demand === 32000 && laRow("Backyard BBQ 2.75 oz").onHand === 166336 && laRow("Backyard BBQ 2.75 oz").toProduce === 0, "LA BBQ nets against finished cases");
+assert(laRow("Garlic Parmesan 2.75 oz").demand === 32000 && laRow("Garlic Parmesan 2.75 oz").onHand === 159952, "LA garlic");
+assert(laRow("Cinnamon Churro 2.75 oz").demand === 32000 && laRow("Cinnamon Churro 2.75 oz").onHand === 12720 && laRow("Cinnamon Churro 2.75 oz").toProduce === 19280, "LA churro shortfall");
+assert(!laRow("Lemon Pepper 2.75 oz"), "LA Foods notes do not invent a lemon pepper line");
+assert(!laPlan.required.concat(laPlan.covered).some(function (r) { return r.flavor === "Lemon Pepper" && r.demand !== 720; }), "the 4 oz LA Foods PO is not added as seed demand");
+var shipped = plan.build({
+  now: NOW,
+  lines: [],
+  orders: [
+    { customer: "LA Foods", customer_po: "113732", status: "Complete", notes: laNote732 },
+    { customer: "LA Foods", customer_po: "113915", status: "Shipped", notes: laNote915 },
+    { customer: "LA Foods", customer_po: "113733", status: "Open", notes: laNote733 }
+  ],
+  dtFinished: [{ sku: "DT275-BBQ", status: "ready_to_ship", units: 166336 }],
+  purchaseOrders: []
+});
+var shippedOz = shipped.packs.filter(function (p) { return p.id === "dt275"; })[0];
+assert(shippedOz.headline.demand === 0 && shipped.headline.demand === 0, "complete and shipped LA Foods orders leave the plan");
+var fulfilled = plan.build({
+  now: NOW, lines: [], purchaseOrders: [],
+  orders: [{ customer: "LA Foods", customer_po: "113732", status: "Fulfilled", notes: laNote732 }]
+});
+assert(fulfilled.packs.filter(function (p) { return p.id === "dt275"; })[0].headline.demand === 0, "fulfilled leaves the plan");
+var stillOpen = plan.build({
+  now: new Date("2026-12-22T18:00:00Z"),
+  lines: [], purchaseOrders: [],
+  orders: [{ customer: "LA Foods", customer_po: "113732", status: "Open", notes: laNote732 }]
+});
+assert(stillOpen.packs.filter(function (p) { return p.id === "dt275"; })[0].headline.demand === 76800, "a past ship-by date does not drop an open LA Foods order");
+var doubled = plan.build({
+  now: NOW, purchaseOrders: [],
+  lines: [{ partner: "LA Foods", po: "113732", flavor: "Backyard BBQ 2.75 oz", flavor_code: "DT275-BBQ", bags: 25600, cases: 1600, status: "Open", notes: "[[PACK:dt275]]", due_date: "12/21/2026" }],
+  orders: [{ customer: "LA Foods", customer_po: "113732", status: "Open", notes: laNote732 }]
+});
+var doubledBbq = doubled.packs.filter(function (p) { return p.id === "dt275"; })[0];
+var doubledRow = (doubledBbq.required || []).concat(doubledBbq.covered || []).filter(function (r) { return r.flavor === "Backyard BBQ 2.75 oz"; })[0];
+assert(doubledRow.demand === 25600, "an existing LA Foods demand line is not added again from the order note");
+assert(read("demand-autoclose.js").indexOf("No database writes") >= 0 && read("demand-autoclose.js").indexOf(".update(") < 0, "demand autoclose does not close orders");
+assert(read("supabase/functions/sps-sync/index.js").indexOf("entered_by=like.SPS%20UI*") >= 0, "sps-sync only closes SPS UI orders");
+assert(read("db.js").indexOf('o.entered_by === "SPS Sync"') >= 0, "SPS order reconcile leaves non-SPS orders alone");
 
 if (failed) {
   console.error(failed + " failed");
