@@ -118,7 +118,7 @@
       hEssential:"Essential items - stock by flavor", hFlavor:"Flavor", essFilm:"Film 4oz", hBase:"Base materials", hCovered:"OK", hLowShort:"Low", hOutShort:"Out",
       supplierpos:"Supplier POs", spoHint:"Enter a purchase order with Create PO, or upload one from Excel or PDF. Every PO is stored and searchable below.",
       spoDrop:"Drop a PO file here, or click to choose  (.xlsx, .csv, .pdf)", spoVendor:"Vendor", spoPO:"PO #", spoDate:"PO date", spoTotal:"Total", spoItems:"Line items", spoNotes:"Notes", spoFile:"File", spoUploadedBy:"Uploaded by",
-      spoSave:"Save PO", spoCancel:"Clear", spoSaved:"Supplier PO saved", spoNoFile:"Choose a file first", spoParsed:"Read from file", spoDownload:"Download",spoOpenDetails:"Click to see full PO details",spoView2:"View",poNoLines:"No line items on file",poNoFile:"No file attached to this PO", spoDelete:"Deleted", spoList:"Uploaded supplier POs", spoNone:"No supplier POs yet. Upload one above.", spoSearchP:"Search vendor, PO #...", spoConfirmDel:"Delete this supplier PO?",
+      spoSave:"Save PO", spoCancel:"Clear", spoSaved:"Supplier PO saved", spoNoFile:"Choose a file first", spoParsed:"Read from file", spoDownload:"Download",spoOpenDetails:"Click to see full PO details",spoView2:"View",poNoLines:"No line items on file",poNoFile:"No file attached to this PO", spoDelete:"Deleted", spoList:"Uploaded supplier POs", spoNone:"No supplier POs yet. Upload one above.", spoSearchP:"Search vendor, PO #...", spoConfirmDel:"Delete this supplier PO?", spoCsv:"Download CSV", spoCsvLines:"Download lines CSV", spoCsvEmpty:"No purchase orders match this list.", spoCsvNoLines:"No line items on the purchase orders in this list.", spoCsvDone:"CSV downloaded",
       orderdocs:"Order Docs", odocHint:"Store the paperwork for fulfilled orders (BOL, packing list, pull sheet, labels, invoice) by customer and PO - like SPS. Searchable so CS can pull any order's docs fast.",
       odocDrop:"Choose a file to store  (PDF, Excel, image, Word)", odocCustomer:"Customer", odocPO:"PO / Order #", odocType:"Document type", odocSave:"Store document", odocArchive:"Document archive", odocNone:"No documents stored yet. Add one above.", odocSearchP:"Search customer, PO, doc type...", odocSaved:"Document stored", odocConfirmDel:"Delete this document?", odocNoFile:"Choose a file first",
       shiplog:"Shipping Log", shlHint:"Log every outbound shipment - samples, replacements, one-off customer sends. Pick the carrier and the tracking # becomes a clickable link.",
@@ -275,7 +275,7 @@
       hEssential:"Articulos esenciales - stock por sabor", hFlavor:"Sabor", essFilm:"Film 4oz", hBase:"Materiales base", hCovered:"OK", hLowShort:"Bajo", hOutShort:"Agotado",
       supplierpos:"OC Proveedor", spoHint:"Ingrese una orden de compra con Crear OC, o suba una desde Excel o PDF. Cada OC se guarda y se puede buscar abajo.",
       spoDrop:"Suelte un archivo de OC aqui, o haga clic para elegir  (.xlsx, .csv, .pdf)", spoVendor:"Proveedor", spoPO:"OC #", spoDate:"Fecha OC", spoTotal:"Total", spoItems:"Lineas", spoNotes:"Notas", spoFile:"Archivo", spoUploadedBy:"Subido por",
-      spoSave:"Guardar OC", spoCancel:"Limpiar", spoSaved:"OC de proveedor guardada", spoNoFile:"Elija un archivo primero", spoParsed:"Leido del archivo", spoDownload:"Descargar",spoOpenDetails:"Clic para ver los detalles completos de la OC",spoView2:"Ver",poNoLines:"Sin lineas de articulo registradas",poNoFile:"Sin archivo adjunto a esta OC", spoDelete:"Eliminado", spoList:"OC de proveedor subidas", spoNone:"Aun no hay OC de proveedor. Suba una arriba.", spoSearchP:"Buscar proveedor, OC #...", spoConfirmDel:"Eliminar esta OC de proveedor?",
+      spoSave:"Guardar OC", spoCancel:"Limpiar", spoSaved:"OC de proveedor guardada", spoNoFile:"Elija un archivo primero", spoParsed:"Leido del archivo", spoDownload:"Descargar",spoOpenDetails:"Clic para ver los detalles completos de la OC",spoView2:"Ver",poNoLines:"Sin lineas de articulo registradas",poNoFile:"Sin archivo adjunto a esta OC", spoDelete:"Eliminado", spoList:"OC de proveedor subidas", spoNone:"Aun no hay OC de proveedor. Suba una arriba.", spoSearchP:"Buscar proveedor, OC #...", spoConfirmDel:"Eliminar esta OC de proveedor?", spoCsv:"Descargar CSV", spoCsvLines:"Descargar CSV de lineas", spoCsvEmpty:"Ninguna OC coincide con esta lista.", spoCsvNoLines:"No hay lineas en las OC de esta lista.", spoCsvDone:"CSV descargado",
       orderdocs:"Docs de Orden", odocHint:"Guarde el papeleo de ordenes cumplidas (BOL, lista de empaque, hoja de picking, etiquetas, factura) por cliente y OC - como SPS. Buscable para que servicio al cliente encuentre los documentos rapido.",
       odocDrop:"Elija un archivo para guardar  (PDF, Excel, imagen, Word)", odocCustomer:"Cliente", odocPO:"OC / # de Orden", odocType:"Tipo de documento", odocSave:"Guardar documento", odocArchive:"Archivo de documentos", odocNone:"Aun no hay documentos. Agregue uno arriba.", odocSearchP:"Buscar cliente, OC, tipo...", odocSaved:"Documento guardado", odocConfirmDel:"Eliminar este documento?", odocNoFile:"Elija un archivo primero",
       shiplog:"Registro de Envios", shlHint:"Registre cada envio saliente - muestras, reemplazos, envios puntuales a clientes. Elija el transportista y el # de rastreo se vuelve un enlace.",
@@ -432,7 +432,7 @@
       hEssential:"Itens essenciais - estoque por sabor", hFlavor:"Sabor", essFilm:"Filme 4oz", hBase:"Materiais base", hCovered:"OK", hLowShort:"Baixo", hOutShort:"Esgotado",
       supplierpos:"OC Fornecedor", spoHint:"Crie uma ordem de compra com Criar OC, ou envie uma de Excel ou PDF. Cada OC e armazenada e pesquisavel abaixo.",
       spoDrop:"Solte um arquivo de OC aqui, ou clique para escolher  (.xlsx, .csv, .pdf)", spoVendor:"Fornecedor", spoPO:"OC #", spoDate:"Data OC", spoTotal:"Total", spoItems:"Linhas", spoNotes:"Observacoes", spoFile:"Arquivo", spoUploadedBy:"Enviado por",
-      spoSave:"Salvar OC", spoCancel:"Limpar", spoSaved:"OC de fornecedor salva", spoNoFile:"Escolha um arquivo primeiro", spoParsed:"Lido do arquivo", spoDownload:"Baixar",spoOpenDetails:"Clique para ver os detalhes completos da OC",spoView2:"Ver",poNoLines:"Sem itens de linha registrados",poNoFile:"Nenhum arquivo anexado a esta OC", spoDelete:"Excluido", spoList:"OCs de fornecedor enviadas", spoNone:"Ainda nao ha OCs de fornecedor. Envie uma acima.", spoSearchP:"Buscar fornecedor, OC #...", spoConfirmDel:"Excluir esta OC de fornecedor?",
+      spoSave:"Salvar OC", spoCancel:"Limpar", spoSaved:"OC de fornecedor salva", spoNoFile:"Escolha um arquivo primeiro", spoParsed:"Lido do arquivo", spoDownload:"Baixar",spoOpenDetails:"Clique para ver os detalhes completos da OC",spoView2:"Ver",poNoLines:"Sem itens de linha registrados",poNoFile:"Nenhum arquivo anexado a esta OC", spoDelete:"Excluido", spoList:"OCs de fornecedor enviadas", spoNone:"Ainda nao ha OCs de fornecedor. Envie uma acima.", spoSearchP:"Buscar fornecedor, OC #...", spoConfirmDel:"Excluir esta OC de fornecedor?", spoCsv:"Baixar CSV", spoCsvLines:"Baixar CSV de linhas", spoCsvEmpty:"Nenhuma OC corresponde a esta lista.", spoCsvNoLines:"Nao ha linhas nas OCs desta lista.", spoCsvDone:"CSV baixado",
       orderdocs:"Docs de Pedido", odocHint:"Armazene a papelada de pedidos concluidos (BOL, lista de embalagem, folha de separacao, etiquetas, fatura) por cliente e OC - como o SPS. Pesquisavel para o SAC encontrar os documentos rapido.",
       odocDrop:"Escolha um arquivo para armazenar  (PDF, Excel, imagem, Word)", odocCustomer:"Cliente", odocPO:"OC / No do Pedido", odocType:"Tipo de documento", odocSave:"Armazenar documento", odocArchive:"Arquivo de documentos", odocNone:"Nenhum documento ainda. Adicione um acima.", odocSearchP:"Buscar cliente, OC, tipo...", odocSaved:"Documento armazenado", odocConfirmDel:"Excluir este documento?", odocNoFile:"Escolha um arquivo primeiro",
       shiplog:"Registro de Envios", shlHint:"Registre cada envio de saida - amostras, reposicoes, envios avulsos a clientes. Escolha a transportadora e o no de rastreio vira um link.",
@@ -1768,7 +1768,11 @@
       '<p class="hint">' + L("spoHint") + '</p>' +
       '<p class="hint">Purchasing status: set it on the PO, or put [[STATUS:Awaiting Payment]] in the notes.</p>' + form + '</div>' +
       '<div class="card" data-slot="polist"><h2 class="sub2">' + L("spoList") + ' (' + list.length + ')</h2>' + (window.POSTATUS ? POSTATUS.toggleHtml(_spoAll) : "") +
-      '<input id="spoSearch" autocomplete="off" oninput="UI.spoSearch(this.value)" placeholder="' + L("spoSearchP") + '" style="margin-bottom:10px">' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">' +
+      '<div style="flex:1;min-width:180px"><input id="spoSearch" autocomplete="off" oninput="UI.spoSearch(this.value)" placeholder="' + L("spoSearchP") + '" style="margin:0"></div>' +
+      '<div style="display:flex;gap:8px;flex:0 0 auto">' +
+      '<button type="button" class="ghost sm" onclick="UI.spoCsv()">' + L("spoCsv") + '</button>' +
+      '<button type="button" class="ghost sm" onclick="UI.spoCsvLines()">' + L("spoCsvLines") + '</button></div></div>' +
       '<table><thead><tr>' +
       '<th class="sortable" onclick="UI.spoSortBy(\'vendor\')">' + L("spoVendor") + spoArrow("vendor") + '</th>' +
       '<th class="sortable" onclick="UI.spoSortBy(\'po_num\')">' + L("spoPO") + spoArrow("po_num") + '</th>' +
@@ -6439,6 +6443,19 @@
     async spoDelete(id) { if (!confirm(L("spoConfirmDel"))) return; await DB.deleteSupplierPO(id, opVal()); toast(L("spoDelete") + " ✓"); },
     spoSearch(val) { const q = (val || "").toLowerCase().trim();
       document.querySelectorAll("#spoBody tr").forEach(tr => { const t = tr.getAttribute("data-txt") || ""; tr.style.display = (!q || t.indexOf(q) >= 0) ? "" : "none"; }); },
+    spoCsv() {
+      if (!window.POEXPORT) return toast(L("spoCsvEmpty"));
+      const r = POEXPORT.download();
+      if (!r || !r.ok) return toast(L("spoCsvEmpty"));
+      toast(L("spoCsvDone"));
+    },
+    spoCsvLines() {
+      if (!window.POEXPORT) return toast(L("spoCsvEmpty"));
+      const r = POEXPORT.downloadLines();
+      if (!r || r.reason === "empty") return toast(L("spoCsvEmpty"));
+      if (!r.ok) return toast(L("spoCsvNoLines"));
+      toast(L("spoCsvDone"));
+    },
     poStatusFilter(f) { if (window.POSTATUS) POSTATUS.setFilter(f); render(); },
     spoSortBy(k) { if (spoSort.key === k) spoSort.dir *= -1; else spoSort = { key: k, dir: (k === "total" || k === "item_count" || k === "po_date") ? -1 : 1 }; render(); },
     spoOpen(id) { spoDetailId = id; render(); window.scrollTo(0, 0); },

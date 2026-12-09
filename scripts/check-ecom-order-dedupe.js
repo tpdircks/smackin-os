@@ -122,13 +122,13 @@ eq(chart[chart.length - 1].v === 1, "the loads chart still counts the team row a
 var html = read("index.html");
 var sw = read("service-worker.js");
 var at = html.indexOf('src="shipping-count.js?b=1"');
-eq(at > 0 && at < html.indexOf('src="app.js?b=228"') && at < html.indexOf('src="daily-metrics.js?b=4"') && at < html.indexOf('src="smk-viz.js?b=4"') && at < html.indexOf('src="inout-hubs.js?b=5"') && at < html.indexOf('src="home-week.js?b=3"'), "shipping-count.js loads before the screens that count");
+eq(at > 0 && at < html.indexOf('src="app.js?b=229"') && at < html.indexOf('src="daily-metrics.js?b=4"') && at < html.indexOf('src="smk-viz.js?b=4"') && at < html.indexOf('src="inout-hubs.js?b=5"') && at < html.indexOf('src="home-week.js?b=3"'), "shipping-count.js loads before the screens that count");
 eq(read("home-week.js").indexOf("id,ship_date,entered_by,status,po_num,recipient,notes") > 0, "home week select includes recipient and notes");
 eq(read("daily-metrics.js").indexOf("id,ship_date,entered_by,recipient,notes") > 0, "daily metrics select includes recipient and notes");
 var app = read("app.js");
 eq(app.indexOf("function countedShipments(rows)") > 0 && app.indexOf("window.SHIPPING_COUNT") > 0 && app.indexOf("shipments: countedShipments(sh)") > 0, "fallback daily shipments use the order count");
-eq(sw.indexOf('"./shipping-count.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v347"') > 0, "service worker caches the helper on v339");
-eq(read("build-id.txt").trim() === "smackin-inv-v347" && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v347"') > 0 && html.indexOf('var EMBEDDED = "smackin-inv-v347"') > 0, "build id v339");
+eq(sw.indexOf('"./shipping-count.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v348"') > 0, "service worker caches the helper on v339");
+eq(read("build-id.txt").trim() === "smackin-inv-v348" && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v348"') > 0 && html.indexOf('var EMBEDDED = "smackin-inv-v348"') > 0, "build id v339");
 eq(read("shipping-count.js").indexOf("\u2014") < 0 && read("home-week.js").indexOf("\u2014") < 0, "no em dash");
 eq(read("supabase/functions/shipping-sync/index.js").indexOf("function toRow") > 0, "edge function still owns the row write");
 
