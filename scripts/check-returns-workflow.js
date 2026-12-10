@@ -21,7 +21,7 @@ var sw = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 assert(wfSrc.indexOf("\u2014") < 0, "em dash in returns-workflow.js");
 assert(html.indexOf('src="returns-workflow.js?b=7"') >= 0, "script tag");
 assert(html.indexOf("app.js?b=") < html.indexOf("returns-workflow.js?b="), "loads after app");
-assert(sw.indexOf('const CACHE = "smackin-inv-v350"') >= 0 && sw.indexOf("./returns-workflow.js") >= 0, "cache");
+assert(sw.indexOf('const CACHE = "smackin-inv-v351"') >= 0 && sw.indexOf("./returns-workflow.js") >= 0, "cache");
 assert(appSrc.indexOf("/^B4-(L01|L02|L04)$/i") >= 0 && appSrc.indexOf("/^MCS-(L01|L02|L04)$/i") >= 0, "fallback path includes cheeseburger, pizza, and honey bbq");
 assert(appSrc.indexOf("RETURNS_WF.view") >= 0, "returns view delegates");
 assert(appSrc.indexOf('items:["returns","dash"') >= 0, "inventory nav owns returns");

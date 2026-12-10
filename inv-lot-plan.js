@@ -22,32 +22,8 @@ var SHEET_AS_OF = "2026-11-06T07:00:00.000Z";
     "TMP-F4-UNVAULTEDLIMITED": "UNVAULTED / LIMITED FLAVOR does not map to one film SKU.",
     "SUP-BOXX": "Box #12126 is 0 on the sheet and 275 in OS. Suspected swap with #12124. Left unchanged."
   };
-  /* Cashew bags confirmed 2026-11-06. Eight stock rows are the loaded
-     on-hand. Eleven source pallets roll into those rows. Pallet 8 and the
-     Oct 15 receipt stay open and are not part of the totals. */
-  var CASHEW_PALLETS = [
-    { item: "NUTS-CINNAMONCHURRO", lot: "H 26268", exp: "2027-09-25", location: "RACK B", pallet: "2", boxes: 16, partial24: 0, qty: 2304 },
-    { item: "NUTS-CINNAMONCHURRO", lot: "H 26268", exp: "2027-09-25", location: "E-COMMERCE", pallet: "1", boxes: 12, partial24: 0, qty: 1728 },
-    { item: "NUTS-BBQ", lot: "H 26267", exp: "2027-09-24", location: "RACK B", pallet: "4", boxes: 16, partial24: 1, qty: 2328 },
-    { item: "NUTS-BBQ", lot: "H 26266", exp: "2027-09-23", location: "RACK B", pallet: "2", boxes: 16, partial24: 0, qty: 2304 },
-    { item: "NUTS-BBQ", lot: "H 26281", exp: "2027-10-08", location: "RACK B", pallet: "5", boxes: 19, partial24: 0, qty: 2736 },
-    { item: "NUTS-BBQ", lot: "H 26281", exp: "2027-10-08", location: "RACK B", pallet: "6", boxes: 16, partial24: 0, qty: 2304 },
-    { item: "NUTS-BBQ", lot: "H 26281", exp: "2027-10-09", location: "RACK B", pallet: "5-1/2", boxes: 7, partial24: 0, qty: 1008 },
-    { item: "NUTS-BBQ", lot: "H 26281", exp: "2027-10-09", location: "RACK B", pallet: "7", boxes: 16, partial24: 0, qty: 2304 },
-    { item: "NUTS-BBQ", lot: "H 26282", exp: "2027-10-09", location: "RACK B", pallet: "9", boxes: 20, partial24: 1, qty: 2904 },
-    { item: "NUTS-BBQ", lot: "H 26283", exp: "2027-10-10", location: "RACK B", pallet: "10", boxes: 11, partial24: 4, qty: 1680 },
-    { item: "NUTS-BBQ", lot: "H 26266", exp: "2027-09-23", location: "E-COMMERCE", pallet: "1", boxes: 6, partial24: 0, qty: 864 }
-  ];
-  var CASHEW_STOCK = [
-    { item: "NUTS-CINNAMONCHURRO", lot: "H 26268", exp: "2027-09-25", location: "RACK B", qty: 2304, pallet: "2" },
-    { item: "NUTS-CINNAMONCHURRO", lot: "H 26268", exp: "2027-09-25", location: "E-COMMERCE", qty: 1728, pallet: "1" },
-    { item: "NUTS-BBQ", lot: "H 26267", exp: "2027-09-24", location: "RACK B", qty: 2328, pallet: "4" },
-    { item: "NUTS-BBQ", lot: "H 26266", exp: "2027-09-23", location: "RACK B", qty: 2304, pallet: "2" },
-    { item: "NUTS-BBQ", lot: "H 26281", exp: "2027-10-08", location: "RACK B", qty: 8352, pallet: "5,6,5-1/2,7", laterExp: "2027-10-09" },
-    { item: "NUTS-BBQ", lot: "H 26282", exp: "2027-10-09", location: "RACK B", qty: 2904, pallet: "9" },
-    { item: "NUTS-BBQ", lot: "H 26283", exp: "2027-10-10", location: "RACK B", qty: 1680, pallet: "10" },
-    { item: "NUTS-BBQ", lot: "H 26266", exp: "2027-09-23", location: "E-COMMERCE", qty: 864, pallet: "1" }
-  ];
+  /* Cashew on hand is the live stock rows for NUTS-BBQ and
+     NUTS-CINNAMONCHURRO. The Nov 6 pallet list is not the count. */
   /* Adriana confirmed these exact totals on 2026-11-06. The same number
      may pass the 100,000 guard. Any other total over 100,000 is still held. */
   var CONFIRMED_LARGE = {
@@ -574,40 +550,30 @@ var SHEET_AS_OF = "2026-11-06T07:00:00.000Z";
     ];
   }
   function cashewReport(stock) {
-    var lines = CASHEW_STOCK.map(function (line) {
-      var hit = (stock || []).filter(function (r) {
-        return r && String(r.item_id || r.item || "") === line.item &&
-          lotKey(r.lot) === lotKey(line.lot) &&
-          String(r.location || "").toUpperCase() === String(line.location || "").toUpperCase();
+    var lines = [];
+    var bbq = 0;
+    var churro = 0;
+    (stock || []).forEach(function (r) {
+      if (!r) return;
+      var id = String(r.item_id || r.item || "");
+      if (id !== "NUTS-BBQ" && id !== "NUTS-CINNAMONCHURRO") return;
+      var qty = num(r.qty);
+      if (id === "NUTS-BBQ") bbq = num(bbq + qty);
+      else churro = num(churro + qty);
+      lines.push({
+        item: id,
+        lot: r.lot || "",
+        location: r.location || "",
+        os: qty,
+        exp: String(r.expires_on || r.exp || "").slice(0, 10)
       });
-      var qty = hit.reduce(function (s, r) { return s + num(r.qty); }, 0);
-      var exp = hit.map(function (r) { return String(r.expires_on || r.exp || "").slice(0, 10); }).filter(Boolean).sort()[0] || "";
-      return {
-        item: line.item,
-        lot: line.lot,
-        location: line.location,
-        sheet: line.qty,
-        os: num(qty),
-        exp: line.exp,
-        osExp: exp,
-        match: !drifted(qty, line.qty) && (!hit.length || exp === line.exp)
-      };
     });
-    function sumItem(id) {
-      return lines.filter(function (l) { return l.item === id; }).reduce(function (s, l) { return s + l.sheet; }, 0);
-    }
-    var palletSum = CASHEW_PALLETS.reduce(function (s, p) { return s + num(p.qty); }, 0);
     return {
       lines: lines,
-      pallets: CASHEW_PALLETS,
-      palletCount: CASHEW_PALLETS.length,
-      palletSum: palletSum,
-      churro: sumItem("NUTS-CINNAMONCHURRO"),
-      bbq: sumItem("NUTS-BBQ"),
-      total: palletSum,
-      hold8Qty: 2880,
-      hold8InSum: false,
-      h26281Exp: "2027-10-08",
+      bbq: bbq,
+      churro: churro,
+      total: num(bbq + churro),
+      source: "live stock",
       holds: openHolds(),
       notes: openNotes()
     };
@@ -801,8 +767,6 @@ var SHEET_AS_OF = "2026-11-06T07:00:00.000Z";
     COUNT_DATE: COUNT_DATE,
     OPERATOR: OPERATOR,
     UNSAFE: UNSAFE,
-    CASHEW_STOCK: CASHEW_STOCK,
-    CASHEW_PALLETS: CASHEW_PALLETS,
     openHolds: openHolds,
     openNotes: openNotes,
     cashewReport: cashewReport,

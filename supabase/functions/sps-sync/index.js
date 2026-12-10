@@ -6,6 +6,7 @@
 // Redeploy sps-sync after those files change. There is no second bundled copy.
 import "../../../sps-map.js";
 import "../../../demand.js";
+import "../../../cashew-ship.js";
 import { getSpsToken } from "../_shared/sps-auth.mjs";
 
 var SPS = globalThis.SPSMap;
@@ -252,7 +253,7 @@ var boardCache = null;
 async function loadBoard() {
   if (boardCache) return boardCache;
   boardCache = {
-    lines: await readAll("demand_lines?select=id,partner,po,status,notes,source,imported_by,batch_id,due_date&status=in.(Open,New)"),
+    lines: await readAll("demand_lines?select=id,partner,po,status,notes,source,imported_by,batch_id,due_date,flavor,flavor_code,bags,cases&status=in.(Open,New)"),
     orders: await readAll("orders?select=id,customer,customer_po,status,notes,entered_by&status=in.(Open,New)&entered_by=like.SPS%20UI*"),
     staged: await readAll("demand_po_stage?select=partner,po")
   };
@@ -271,6 +272,15 @@ function rememberClosed(plan) {
 async function applyCloses(plan) {
   var lines = (plan && plan.lines) || [];
   var orders = (plan && plan.orders) || [];
+  if (globalThis.CASHEW_SHIP) {
+    var cashEvents = [];
+    for (var c = 0; c < lines.length; c++) {
+      if (lines[c].reason === "merged-duplicate") continue;
+      var cashEv = globalThis.CASHEW_SHIP.eventFromDemand(lines[c], new Date().toISOString());
+      if (cashEv) cashEvents.push(cashEv);
+    }
+    if (cashEvents.length) await globalThis.CASHEW_SHIP.applyRest(rest, cashEvents, "sps-sync");
+  }
   for (var i = 0; i < lines.length; i++) {
     await rest("demand_lines?" + pgEq("id", lines[i].id), {
       method: "PATCH",

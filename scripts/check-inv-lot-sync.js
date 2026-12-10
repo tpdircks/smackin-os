@@ -146,23 +146,23 @@ assert(towels.actions.filter(function (a) { return a.op === "delete"; }).length 
 var ready = require("../prod-ready.js");
 assert(!plan.UNSAFE["NUTS-CINNAMONCHURRO"] && !plan.UNSAFE["NUTS-BBQ"], "cashew unsafe strings are gone");
 assert(plan.UNSAFE["TMP-F4-UNVAULTEDLIMITED"] && plan.UNSAFE["SUP-BOXX"], "other unsafe rules stay");
-var cashewStock = plan.CASHEW_STOCK.map(function (line) {
-  return { item_id: line.item, location: line.location, lot: line.lot, qty: line.qty, expires_on: line.exp };
-});
+var cashewStock = [
+  { item_id: "NUTS-BBQ", location: "RACK B", lot: "H 26282", qty: 3984, expires_on: "2027-10-09" },
+  { item_id: "NUTS-CINNAMONCHURRO", location: "RACK B", lot: "H 26268", qty: 2232, expires_on: "2027-09-25" },
+  { item_id: "BAG4-S03", location: "RECEIVING", lot: "", qty: 100 }
+];
 var cashew = plan.cashewReport(cashewStock);
-assert(cashew.lines.length === 8 && cashew.lines.every(function (l) { return l.match; }), "eight cashew stock lines match");
-assert(cashew.churro === 4032 && cashew.bbq === 18432 && cashew.total === 22464, "cashew totals " + cashew.churro + " " + cashew.bbq + " " + cashew.total);
-assert(cashew.palletCount === 11 && cashew.palletSum === 22464, "eleven source pallets sum to the stock");
-assert(!cashew.pallets.some(function (p) { return p.pallet === "8"; }), "pallet 8 is not in the loaded pallets");
-assert(cashew.hold8Qty === 2880 && cashew.hold8InSum === false && cashew.bbq + cashew.hold8Qty === 21312, "pallet 8 stays out of the BBQ sum");
-var h26281 = cashew.lines.filter(function (l) { return plan.lotKey(l.lot) === "H26281"; });
-assert(h26281.length === 1 && h26281[0].exp === "2027-10-08" && h26281[0].sheet === 8352, "H26281 uses the earliest expiry");
-var later = cashew.pallets.filter(function (p) { return plan.lotKey(p.lot) === "H26281" && p.exp === "2027-10-09"; });
-assert(later.length === 2 && later.reduce(function (s, p) { return s + p.qty; }, 0) === 3312, "later H26281 pallets stay on the source list");
+assert(cashew.source === "live stock" && cashew.lines.length === 2, "cashew report is the live rows");
+assert(cashew.bbq === 3984 && cashew.churro === 2232 && cashew.total === 6216, "cashew totals follow live stock " + cashew.bbq + " " + cashew.churro);
+assert(!plan.CASHEW_STOCK && !plan.CASHEW_PALLETS, "Nov 6 cashew sheet is not the on-hand source");
+assert(cashew.holds.some(function (h) { return /pallet 8/.test(h.reason); }), "pallet 8 stays a note, not a quantity");
 var cashewPlan = plan.planAll({ lots: [], aggregates: [
   { item: "NUTS-CINNAMONCHURRO", qty: 4032, category: "other", unit: "packs", create: true, unsafe: "old note" },
   { item: "NUTS-BBQ", qty: 18432, category: "other", unit: "packs", create: true, unsafe: "old note" }
-] }, cashewStock, [
+] }, [
+  { item_id: "NUTS-CINNAMONCHURRO", location: "RACK B", lot: "H 26268", qty: 4032, expires_on: "2027-09-25" },
+  { item_id: "NUTS-BBQ", location: "RACK B", lot: "H 26281", qty: 18432, expires_on: "2027-10-08" }
+], [
   { id: "NUTS-CINNAMONCHURRO", code: "NUTS-CINNAMONCHURRO", category: "cashews" },
   { id: "NUTS-BBQ", code: "NUTS-BBQ", category: "cashews" }
 ], { today: TODAY, sheetAsOf: AS_OF });

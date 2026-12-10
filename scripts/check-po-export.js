@@ -100,10 +100,10 @@ eq(app.split('spoCsvNoLines:"').length === 4, "spoCsvNoLines in en es pt");
 eq(app.split('spoCsvDone:"').length === 4, "spoCsvDone in en es pt");
 eq(app.indexOf("Descargar CSV") >= 0 && app.indexOf("Baixar CSV") >= 0, "es and pt labels");
 eq(html.indexOf('po-export.js?b=1') >= 0 && html.indexOf('app.js?b=229') >= 0, "script bust");
-eq(html.indexOf('var EMBEDDED = "smackin-inv-v350"') >= 0, "index embedded");
-eq(sw.indexOf('"./po-export.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v350"') >= 0, "cache");
-eq(read("build-id.txt").trim() === "smackin-inv-v350", "build id");
-eq(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v350"') >= 0, "escape embedded");
+eq(html.indexOf('var EMBEDDED = "smackin-inv-v351"') >= 0, "index embedded");
+eq(sw.indexOf('"./po-export.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v351"') >= 0, "cache");
+eq(read("build-id.txt").trim() === "smackin-inv-v351", "build id");
+eq(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v351"') >= 0, "escape embedded");
 eq(app.indexOf("POEXPORT.download()") >= 0 && app.indexOf("POEXPORT.downloadLines()") >= 0, "app calls the module");
 eq(read("po-export.js").indexOf(".insert(") < 0 && read("po-export.js").indexOf(".update(") < 0 && read("po-export.js").indexOf(".delete(") < 0, "export does not write");
 

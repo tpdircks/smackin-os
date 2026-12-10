@@ -1,3 +1,4 @@
+import "../../../cashew-ship.js";
 // Shipping provider poll. Server-side only.
 // Secrets: SHIPSTATION_API_KEY, SHIPSTATION_API_SECRET.
 // Provider: SHIPPING_PROVIDER=shipstation (default) or globalship (stub).
@@ -199,6 +200,7 @@ function normalizeShipment(raw, provider) {
     service: serviceName(raw.serviceCode),
     tracking: raw.trackingNumber || "",
     shipDate: day(raw.shipDate || raw.createDate),
+    shipStamp: raw.shipDate || raw.createDate || "",
     cost: Math.round(cost * 100) / 100,
     status: raw.voided ? "voided" : "shipped",
     items: mapItems(raw.shipmentItems)
@@ -466,6 +468,14 @@ async function writeRows(recs) {
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: part
     });
+  }
+  if (globalThis.CASHEW_SHIP) {
+    var cashEvents = [];
+    for (var s = 0; s < recs.length; s++) {
+      var cashEv = globalThis.CASHEW_SHIP.eventFromShipment(recs[s]);
+      if (cashEv) cashEvents.push(cashEv);
+    }
+    if (cashEvents.length) await globalThis.CASHEW_SHIP.applyRest(rest, cashEvents, "shipping-sync");
   }
   return { written: updated + inserted, updated: updated, inserted: inserted };
 }
