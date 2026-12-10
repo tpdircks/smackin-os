@@ -2332,15 +2332,55 @@ window.DB = (function () {
     emit();
     return { ok: true };
   }
+  async function deductCashewEvents(events, op) {
+    var CS = (typeof globalThis !== "undefined" && globalThis.CASHEW_SHIP) || null;
+    if (!CS || !events || !events.length) return { ok: true, groups: 0 };
+    var seen = {};
+    for (var i = 0; i < events.length; i++) {
+      var mark = CS.marker(events[i].key);
+      var hit = false;
+      if (mode === "cloud" && sb) {
+        const q = await sb.from("transactions").select("id").ilike("detail", "%" + mark + "%").limit(1);
+        hit = !!(q && q.data && q.data.length);
+      } else {
+        hit = (cache.log || []).some(function (row) { return String(row.d || "").indexOf(mark) >= 0; });
+      }
+      if (hit) seen[events[i].key] = 1;
+    }
+    var planned = CS.plan(events, cache.stock || [], seen);
+    for (var g = 0; g < planned.groups.length; g++) {
+      var group = planned.groups[g];
+      var deltas = group.takes.map(function (t) {
+        return { item_id: t.item_id, location: t.location, delta: -t.qty, lot: t.lot || null };
+      });
+      await applyDeltas(deltas, {
+        a: "Cashew shipped",
+        d: group.note + " " + CS.marker(group.key),
+        u: op || "cashew-ship",
+        t: new Date().toISOString()
+      });
+    }
+    return { ok: true, groups: planned.groups.length };
+  }
   async function setDemandStatus(id, status, op) {
     const cur = (cache.demandLines || []).find(x => String(x.id) === String(id));
     const logEntry = { a: "Demand " + status, d: cur ? (cur.partner + " " + cur.po + " " + cur.flavor) : String(id), u: op, t: new Date().toISOString() };
+    var closing = (status === "Shipped" || status === "Complete") && cur && (cur.status === "Open" || cur.status === "New" || !cur.status);
+    if (closing && globalThis.CASHEW_SHIP) {
+      var ev = globalThis.CASHEW_SHIP.eventFromDemand(cur, new Date().toISOString());
+      if (ev) await deductCashewEvents([ev], op);
+    }
     if (mode === "cloud") { await must(sb.from("demand_lines").update({ status }).eq("id", id), "demand_lines"); await cloud.addLog(logEntry); await cloud.loadAll(); }
     else { if (cur) cur.status = status; local.addLog(logEntry); local.save(); }
     emit(); return { ok: true };
   }
   async function shipDemandPO(source, po, op) {
     const rows = (cache.demandLines || []).filter(r => r.source === source && r.po === po && r.status === "Open");
+    if (globalThis.CASHEW_SHIP) {
+      var nowIso = new Date().toISOString();
+      var events = rows.map(function (r) { return globalThis.CASHEW_SHIP.eventFromDemand(r, nowIso); }).filter(Boolean);
+      if (events.length) await deductCashewEvents(events, op);
+    }
     if (mode === "cloud") { await must(sb.from("demand_lines").update({ status: "Shipped" }).eq("source", source).eq("po", po).eq("status", "Open"), "demand_lines"); await cloud.addLog({ a: "Demand PO shipped", d: source + " " + po + " (" + rows.length + " lines)", u: op, t: new Date().toISOString() }); await cloud.loadAll(); }
     else { rows.forEach(r => r.status = "Shipped"); local.addLog({ a: "Demand PO shipped", d: source + " " + po, u: op, t: new Date().toISOString() }); local.save(); }
     emit(); return { ok: true, count: rows.length };

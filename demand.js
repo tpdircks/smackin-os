@@ -704,6 +704,8 @@
       if (!hasEvidence(evidence, line.partner, line.po)) return;
       lineClose.push({
         id: line.id, partner: line.partner, po: line.po, status: "Complete",
+        flavor: line.flavor || "", flavor_code: line.flavor_code || "",
+        bags: line.bags, cases: line.cases, due_date: line.due_date || "",
         notes: closeNote(line.notes, today, "sps-810"), reason: "sps-810"
       });
     });
@@ -747,6 +749,8 @@
       if (hasEvidence(evidence, line.partner, line.po)) {
         close.push({
           id: line.id, partner: line.partner, po: line.po, status: "Complete",
+          flavor: line.flavor || "", flavor_code: line.flavor_code || "",
+          bags: line.bags, cases: line.cases, due_date: line.due_date || "",
           notes: closeNote(line.notes, today, "sps-810"), reason: "sps-810"
         });
       } else {
