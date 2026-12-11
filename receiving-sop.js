@@ -43,8 +43,9 @@
   ];
   var HOLD_HEAD = [
     "Date", "Warehouse Personnel", "Product, Ingredient, or Packaging Affected",
-    "Lot #", "Quantity", "Reason for Hold", "Disposition Date", "Disposition"
+    "Lot #", "Quantity", "Location", "Reason for Hold", "Disposition Date", "Disposition", "QA sign-off"
   ];
+  var HOLD_ZONES = ["RECEIVING", "QUARANTINE", "QA-HOLD", "ST-01", "ST-02", "ST-03", "ST-04", "ST-05", "ST-06", "ST-07", "ST-08", "WIP", "PACKOUT", "CAGE"];
 
   var I18N = {
     en: {
@@ -76,6 +77,10 @@
       willHold: "This save puts the lot ON HOLD.",
       stay: "Checks pass. This lot stays on hold until a release is recorded on the HOLD Log.",
       holdFail: "Receipt saved. HOLD Log write failed.",
+      loc: "Location", locSave: "Save location", locSaved: "Location saved.", locFail: "Location was not saved.",
+      qaSign: "Quality sign-off", qaName: "Quality name", qaNeed: "Type the Quality name to sign.",
+      qaSaved: "Quality sign-off saved.", qaFail: "Quality sign-off was not saved.",
+      filtAll: "All", filtSign: "Needs sign-off", filtAged: "Open > 14 days", filtEmpty: "No HOLD Log rows for this filter.",
       dup: "This item and lot already have a receiving row. Edit that row.",
       dateReq: "Date is required.", timeReq: "Time is required.", recvReq: "Receiver is required.",
       supReq: "I need a real supplier before I can save this receipt. Blank and Unknown are not a supplier.", matReq: "Raw material is required.",
@@ -122,6 +127,10 @@
       willHold: "Este guardado pone el lote EN HOLD.",
       stay: "Las revisiones pasan. El lote sigue en hold hasta registrar una liberacion en el registro HOLD.",
       holdFail: "Recibo guardado. No se escribio el registro HOLD.",
+      loc: "Ubicacion", locSave: "Guardar ubicacion", locSaved: "Ubicacion guardada.", locFail: "No se guardo la ubicacion.",
+      qaSign: "Firma de Calidad", qaName: "Nombre de Calidad", qaNeed: "Escriba el nombre de Calidad para firmar.",
+      qaSaved: "Firma de Calidad guardada.", qaFail: "No se guardo la firma de Calidad.",
+      filtAll: "Todos", filtSign: "Necesita firma", filtAged: "Abierto > 14 dias", filtEmpty: "No hay filas HOLD para este filtro.",
       dup: "Este articulo y lote ya tienen una fila de recibo. Edite esa fila.",
       dateReq: "La fecha es obligatoria.", timeReq: "La hora es obligatoria.", recvReq: "Quien recibe es obligatorio.",
       supReq: "Necesito un proveedor real antes de guardar este recibo. En blanco y Unknown no cuentan como proveedor.", matReq: "La materia prima es obligatoria.",
@@ -168,6 +177,10 @@
       willHold: "Este salvamento coloca o lote EM HOLD.",
       stay: "As checagens passam. O lote continua em hold ate registrar uma liberacao no registro HOLD.",
       holdFail: "Recebimento salvo. O registro HOLD nao foi gravado.",
+      loc: "Local", locSave: "Salvar local", locSaved: "Local salvo.", locFail: "O local nao foi salvo.",
+      qaSign: "Assinatura da Qualidade", qaName: "Nome da Qualidade", qaNeed: "Digite o nome da Qualidade para assinar.",
+      qaSaved: "Assinatura da Qualidade salva.", qaFail: "A assinatura da Qualidade nao foi salva.",
+      filtAll: "Todos", filtSign: "Precisa de assinatura", filtAged: "Aberto > 14 dias", filtEmpty: "Nenhuma linha HOLD para este filtro.",
       dup: "Este item e lote ja tem uma linha de recebimento. Edite essa linha.",
       dateReq: "A data e obrigatoria.", timeReq: "A hora e obrigatoria.", recvReq: "Quem recebe e obrigatorio.",
       supReq: "Preciso de um fornecedor real antes de salvar este recebimento. Em branco e Unknown nao contam como fornecedor.", matReq: "A materia-prima e obrigatoria.",
@@ -188,6 +201,7 @@
   };
 
   var holds = [];
+  var holdFilter = "all";
   var loaded = false;
   var loadedMode = "";
   var lastFetch = 0;
@@ -537,7 +551,9 @@
       var closed = h.status && h.status !== "held";
       lines.push([
         denverDay(h.hold_at), h.held_by, h.item_name, h.lot, h.hold_qty,
-        h.hold_reason, closed ? denverDay(h.disposition_at) : "", dispPhrase(h)
+        h.location || h._location || "",
+        h.hold_reason, closed ? denverDay(h.disposition_at) : "", dispPhrase(h),
+        h.qa_signoff_by ? (h.qa_signoff_by + (h.qa_signoff_at ? " " + h.qa_signoff_at : "")) : ""
       ].map(csvCell).join(","));
     });
     return lines.join("\r\n");
@@ -751,6 +767,7 @@
         hold_reason: (match && match.hold_reason) || ("Stock is in " + loc + ". Not a receipt."),
         receiving_log_id: match ? match.receiving_log_id : null,
         status: "held",
+        location: (match && match.location) || "",
         _stock: !match,
         _location: loc,
         holdId: match && match.id ? match.id : "",
@@ -770,16 +787,50 @@
     var extra = stockHoldRows(pack.stock, pack.items, holds.filter(function (h) { return h.status === "held"; }), { onlyMissing: true });
     return holds.concat(extra);
   }
+  function holdOpenDays(h) {
+    var t = new Date(h && h.hold_at || "").getTime();
+    if (!t || isNaN(t)) return 0;
+    return (Date.now() - t) / 86400000;
+  }
+  function holdFiltered(rows) {
+    if (holdFilter === "signoff") {
+      return rows.filter(function (h) { return h.status && h.status !== "held" && !h.qa_signoff_at; });
+    }
+    if (holdFilter === "aged") {
+      return rows.filter(function (h) { return h.status === "held" && holdOpenDays(h) > 14; });
+    }
+    return rows;
+  }
+  function locCell(h) {
+    var shown = h.location || h._location || "";
+    if (h.status !== "held") return esc(shown);
+    return '<div class="rsop-actions"><input id="rsop-loc-' + esc(h.id) + '" list="rsop-zones" value="' + esc(shown) + '" autocomplete="off">' +
+      '<button type="button" class="primary sm" data-rsop="loc" data-id="' + esc(h.id) + '">' + esc(tx("locSave")) + "</button></div>";
+  }
+  function signCell(h) {
+    if (!h.status || h.status === "held") return "";
+    if (h.qa_signoff_at) {
+      return esc(h.qa_signoff_by || "") + '<div class="muted sm">' + esc(String(h.qa_signoff_at).replace("T", " ").replace(/\.\d+.*$/, "")) + "</div>";
+    }
+    return '<div class="rsop-actions"><input id="rsop-qa-' + esc(h.id) + '" placeholder="' + esc(tx("qaName")) + '" autocomplete="off">' +
+      '<button type="button" class="primary sm" data-rsop="signoff" data-id="' + esc(h.id) + '">' + esc(tx("qaSign")) + "</button></div>";
+  }
   function holdInner() {
     if (!loaded) return '<p class="hint">' + esc(tx("loading")) + "</p>";
     var shown = visibleHolds();
-    if (!shown.length) return '<p class="muted">' + esc(tx("emptyHold")) + "</p>";
-    var rows = shown.slice().sort(function (a, b) {
+    var chips = '<div class="rsop-filters">' +
+      [["all", "filtAll"], ["signoff", "filtSign"], ["aged", "filtAged"]].map(function (pair) {
+        return '<button type="button" class="' + (holdFilter === pair[0] ? "on" : "") + '" data-rsop="filt" data-f="' + pair[0] + '">' + esc(tx(pair[1])) + "</button>";
+      }).join("") + "</div>";
+    if (!shown.length) return chips + '<p class="muted">' + esc(tx("emptyHold")) + "</p>";
+    var rows = holdFiltered(shown).slice().sort(function (a, b) {
       var ah = a.status === "held" ? 0 : 1;
       var bh = b.status === "held" ? 0 : 1;
       if (ah !== bh) return ah - bh;
       return String(b.hold_at || "").localeCompare(String(a.hold_at || ""));
     });
+    if (!rows.length) return chips + '<p class="muted">' + esc(tx("filtEmpty")) + "</p>";
+    var heads = ["Date", "Warehouse Personnel", "Product, Ingredient, or Packaging Affected", "Lot #", "Quantity", tx("loc"), "Reason for Hold", "Disposition Date", "Disposition", tx("qaSign")];
     var body = rows.map(function (h) {
       var open = h.status === "held";
       var disp = open
@@ -795,11 +846,12 @@
         : esc(dispPhrase(h)) + (h.disposition_by ? '<div class="muted sm">' + esc(h.disposition_by) + "</div>" : "");
       return "<tr><td>" + esc(denverDay(h.hold_at)) + "</td><td>" + esc(h.held_by || "") + "</td><td>" + esc(h.item_name || "") +
         "</td><td><b>" + esc(h.lot || "") + "</b></td><td class=\"right\">" + esc(h.hold_qty == null ? "" : h.hold_qty) +
-        "</td><td>" + esc(h.hold_reason || "") + "</td><td>" + esc(open ? "" : denverDay(h.disposition_at)) +
-        "</td><td>" + disp + "</td></tr>";
+        "</td><td>" + locCell(h) + "</td><td>" + esc(h.hold_reason || "") + "</td><td>" + esc(open ? "" : denverDay(h.disposition_at)) +
+        "</td><td>" + disp + "</td><td>" + signCell(h) + "</td></tr>";
     }).join("");
-    return '<div class="rsop-scroll"><table><thead><tr>' +
-      HOLD_HEAD.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") +
+    var zones = '<datalist id="rsop-zones">' + HOLD_ZONES.map(function (z) { return '<option value="' + esc(z) + '"></option>'; }).join("") + "</datalist>";
+    return chips + zones + '<div class="rsop-scroll"><table><thead><tr>' +
+      heads.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") +
       "</tr></thead><tbody>" + body + "</tbody></table></div>";
   }
   function holdHtml() {
@@ -939,8 +991,7 @@
       hold_qty: rec.qty_received === "" || rec.qty_received == null ? null : Number(rec.qty_received),
       item_id: rec.item_id || null,
       item_name: rec.contents || "",
-      lot: String(rec.lot || "").trim(),
-      updated_at: new Date().toISOString()
+      lot: String(rec.lot || "").trim()
     };
     if (!cloudMode()) {
       Object.assign(h, patch);
@@ -1022,6 +1073,119 @@
     });
     return found;
   }
+  function findShownHold(id) {
+    var shown = visibleHolds();
+    for (var i = 0; i < shown.length; i++) if (String(shown[i].id) === String(id)) return shown[i];
+    return null;
+  }
+  async function readHold(id) {
+    var c = client();
+    var cfgNow = root.SMACKIN_CONFIG || {};
+    if (!c || !cfgNow.SUPABASE_URL || !id) return null;
+    var token = cfgNow.SUPABASE_ANON_KEY;
+    try {
+      var sess = await c.auth.getSession();
+      if (sess && sess.data && sess.data.session && sess.data.session.access_token) token = sess.data.session.access_token;
+    } catch (e) {}
+    var url = cfgNow.SUPABASE_URL + "/rest/v1/hold_log?id=eq." + encodeURIComponent(id) + "&select=id,location,qa_signoff_by,qa_signoff_at,status,disposition";
+    var res = await fetch(url, {
+      cache: "no-store",
+      headers: { apikey: cfgNow.SUPABASE_ANON_KEY, Authorization: "Bearer " + token, Accept: "application/json" }
+    });
+    if (!res.ok) return null;
+    var data = await res.json();
+    return data && data[0] ? data[0] : null;
+  }
+  function applyHold(id, patch, saved) {
+    var h = null;
+    for (var i = 0; i < holds.length; i++) if (String(holds[i].id) === String(id)) h = holds[i];
+    if (h) Object.assign(h, saved || patch);
+    return h;
+  }
+  async function saveHoldLocation(id) {
+    var h = findShownHold(id);
+    if (!h || h.status !== "held") return;
+    var loc = val("rsop-loc-" + id);
+    if (h._stock || String(id).indexOf("stk:") === 0) {
+      var created = {
+        hold_at: h.hold_at || new Date().toISOString(),
+        held_by: h.held_by || "",
+        item_id: h.item_id || null,
+        item_name: h.item_name || "",
+        lot: String(h.lot || "").trim(),
+        hold_qty: h.hold_qty == null ? null : Number(h.hold_qty),
+        hold_reason: h.hold_reason || "",
+        receiving_log_id: null,
+        status: "held",
+        location: loc || null
+      };
+      if (!cloudMode()) {
+        created.id = "HLD-" + Date.now().toString(36);
+        holds.unshift(created);
+        writeLocal(holds);
+        revision++;
+        paintHolds(true);
+        toast(tx("locSaved"));
+        return;
+      }
+      var c0 = client();
+      if (!c0) return toast(tx("locFail"));
+      var ins = await c0.from("hold_log").insert(created).select("id");
+      if (ins.error) return toast(ins.error.message || tx("locFail"));
+      var newId = ins.data && ins.data[0] && ins.data[0].id;
+      var back0 = await readHold(newId);
+      if (!back0 || String(back0.location || "") !== String(loc || "")) return toast(tx("locFail"));
+      holds.unshift(back0);
+      revision++;
+      paintHolds(true);
+      toast(tx("locSaved"));
+      return;
+    }
+    if (!cloudMode()) {
+      h.location = loc || null;
+      writeLocal(holds);
+      revision++;
+      paintHolds(true);
+      toast(tx("locSaved"));
+      return;
+    }
+    var c = client();
+    if (!c) return toast(tx("locFail"));
+    var upd = await c.from("hold_log").update({ location: loc || null }).eq("id", id).select("id");
+    if (upd.error) return toast(upd.error.message || tx("locFail"));
+    var back = await readHold(id);
+    if (!back || String(back.location || "") !== String(loc || "")) return toast(tx("locFail"));
+    applyHold(id, null, back);
+    revision++;
+    paintHolds(true);
+    toast(tx("locSaved"));
+  }
+  async function signHold(id) {
+    var h = findShownHold(id);
+    if (!h || h.status === "held") return;
+    var name = val("rsop-qa-" + id);
+    if (!name) return toast(tx("qaNeed"));
+    var when = new Date().toISOString();
+    var patch = { qa_signoff_by: name, qa_signoff_at: when };
+    if (!cloudMode()) {
+      Object.assign(h, patch);
+      writeLocal(holds);
+      revision++;
+      paintHolds(true);
+      toast(tx("qaSaved"));
+      return;
+    }
+    var c = client();
+    if (!c) return toast(tx("qaFail"));
+    var upd = await c.from("hold_log").update(patch).eq("id", id).select("id");
+    if (upd.error) return toast(upd.error.message || tx("qaFail"));
+    var back = await readHold(id);
+    if (!back || String(back.qa_signoff_by || "") !== name || !back.qa_signoff_at) return toast(tx("qaFail"));
+    applyHold(id, null, back);
+    revision++;
+    paintHolds(true);
+    toast(tx("qaSaved"));
+  }
   async function doDispose(id) {
     var shown = visibleHolds();
     var h = null;
@@ -1063,8 +1227,7 @@
       disposition: disp,
       disposition_at: new Date().toISOString(),
       disposition_note: note,
-      disposition_by: who,
-      updated_at: new Date().toISOString()
+      disposition_by: who
     };
     if (!cloudMode()) Object.assign(h, patch);
     else {
@@ -1328,6 +1491,10 @@
       "#rsop-holdbox .rsop-scroll{overflow:auto}",
       "#rsop-holdbox select,#rsop-holdbox input{width:auto;min-width:140px}",
       "#rsop-holdbox .rsop-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}",
+      "#rsop-holdbox .rsop-actions button,#rsop-holdbox .rsop-filters button{min-height:48px;font-size:16px;padding:10px 14px}",
+      "#rsop-holdbox .rsop-actions input,#rsop-holdbox .rsop-actions select{min-height:48px;font-size:16px}",
+      "#rsop-holdbox .rsop-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}",
+      "#rsop-holdbox .rsop-filters button.on{background:#1F3864;color:#fff}",
       "#rsop-holdbox button.primary{margin-top:0}",
       ".rsop-draft{background:#fff6e0;border:1px solid #c47d00;border-radius:8px;padding:8px 10px;margin:0 0 10px;color:#1a1204}",
       ".rsop-draft-lead{font-weight:800}",
@@ -1422,6 +1589,20 @@
       else if (act === "dispose") {
         e.preventDefault();
         Promise.resolve(doDispose(t.getAttribute("data-id"))).catch(function (err) {
+          toast(String(err && err.message || err));
+        });
+      } else if (act === "filt") {
+        e.preventDefault();
+        holdFilter = t.getAttribute("data-f") || "all";
+        paintHolds(true);
+      } else if (act === "loc") {
+        e.preventDefault();
+        Promise.resolve(saveHoldLocation(t.getAttribute("data-id"))).catch(function (err) {
+          toast(String(err && err.message || err));
+        });
+      } else if (act === "signoff") {
+        e.preventDefault();
+        Promise.resolve(signHold(t.getAttribute("data-id"))).catch(function (err) {
           toast(String(err && err.message || err));
         });
       }

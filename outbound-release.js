@@ -46,7 +46,10 @@
       tabNew: "New release", tabLog: "Release log",
       order: "Order / PO", pickOrder: "Pick an open order (fills PO, customer, ship-to, and flavors)", pickNone: "Type it in below",
       filterOrders: "Search orders", po: "PO #", customer: "Customer", shipTo: "Ship-to", carrier: "Carrier",
-      pro: "PRO / BOL #", trailer: "Trailer #", seal: "Seal #", sealNa: "No seal (N/A)", driver: "Driver name (optional)",
+      pro: "PRO / BOL #", bol: "BOL #", pallets: "Pallet count", lane: "Lane",
+      laneXpo: "XPO LTL", laneWwex: "WWEX Retail Ground", laneOther: "Other",
+      shipLogFail: "Release saved. Shipping log write failed.",
+      trailer: "Trailer #", seal: "Seal #", sealNa: "No seal (N/A)", driver: "Driver name (optional)",
       dock: "Dock door", started: "Started", sTrailer: "1. Trailer inspection (before loading)",
       sTrailerHint: "Inspect the empty trailer at the dock before any product goes on.",
       pass: "Pass", fail: "Fail", yes: "Y", no: "N", failNote: "What failed?",
@@ -96,7 +99,10 @@
       tabNew: "Nueva liberacion", tabLog: "Registro",
       order: "Orden / PO", pickOrder: "Elija una orden abierta (llena PO, cliente, destino y sabores)", pickNone: "Escribalo abajo",
       filterOrders: "Buscar ordenes", po: "PO #", customer: "Cliente", shipTo: "Destino", carrier: "Transportista",
-      pro: "PRO / BOL #", trailer: "Trailer #", seal: "Sello #", sealNa: "Sin sello (N/A)", driver: "Nombre del chofer (opcional)",
+      pro: "PRO / BOL #", bol: "BOL #", pallets: "Cantidad de pallets", lane: "Carril",
+      laneXpo: "XPO LTL", laneWwex: "WWEX tierra retail", laneOther: "Otro",
+      shipLogFail: "Liberacion guardada. No se escribio el registro de envio.",
+      trailer: "Trailer #", seal: "Sello #", sealNa: "Sin sello (N/A)", driver: "Nombre del chofer (opcional)",
       dock: "Puerta del muelle", started: "Inicio", sTrailer: "1. Inspeccion del trailer (antes de cargar)",
       sTrailerHint: "Revise el trailer vacio en el muelle antes de cargar producto.",
       pass: "Pasa", fail: "Falla", yes: "S", no: "N", failNote: "Que fallo?",
@@ -198,7 +204,9 @@
     return {
       started_at: new Date().toISOString(),
       po: str(prefill.po), customer: str(prefill.customer), ship_to: str(prefill.ship_to),
-      carrier: str(prefill.carrier), pro_bol: str(prefill.pro_bol), trailer: "", seal: "", seal_na: false,
+      carrier: str(prefill.carrier), pro_bol: str(prefill.pro_bol), bol_number: str(prefill.bol_number),
+      pallet_count: prefill.pallet_count == null ? "" : String(prefill.pallet_count), lane: str(prefill.lane),
+      trailer: "", seal: "", seal_na: false,
       driver: "", dock_door: "", order_key: str(prefill.order_key), ordered_cases: num(prefill.ordered_cases) || 0,
       trailer_checks: checks, product_checks: prod,
       lines: (prefill.lines && prefill.lines.length ? prefill.lines : [{}]).map(function (l) {
@@ -296,7 +304,8 @@
     var header = {
       form_ref: FORM_REF, sqf: ["11.6.5.2", "2.4.7.1"],
       po: str(rec.po), customer: str(rec.customer), ship_to: str(rec.ship_to), carrier: str(rec.carrier),
-      pro_bol: str(rec.pro_bol), trailer: str(rec.trailer), seal: rec.seal_na ? "N/A" : str(rec.seal), seal_na: !!rec.seal_na,
+      pro_bol: str(rec.pro_bol), bol_number: str(rec.bol_number), pallet_count: str(rec.pallet_count), lane: str(rec.lane),
+      trailer: str(rec.trailer), seal: rec.seal_na ? "N/A" : str(rec.seal), seal_na: !!rec.seal_na,
       driver: str(rec.driver), dock_door: str(rec.dock_door), order_key: str(rec.order_key),
       started_at: rec.started_at || now, trailer_checks: rec.trailer_checks, product_checks: rec.product_checks,
       trailer_result: ev.trailerFails.length ? "FAIL" : (ev.unanswered.length ? "INCOMPLETE" : "PASS"),
@@ -529,6 +538,13 @@
       '<div class="obr-grid" style="margin-top:8px">' +
       inp("po", T("po"), c.po) + inp("customer", T("customer"), c.customer) + inp("ship_to", T("shipTo"), c.ship_to) +
       inp("carrier", T("carrier"), c.carrier, ' list="obr-carriers" placeholder="XPO, Estes, SAIA…"') + inp("pro_bol", T("pro"), c.pro_bol) +
+      inp("bol_number", T("bol"), c.bol_number) + inp("pallet_count", T("pallets"), c.pallet_count, ' inputmode="numeric"') +
+      '<div><label>' + esc(T("lane")) + '</label><select data-obr-f="lane">' +
+      '<option value="">' + esc(T("lane")) + "</option>" +
+      '<option value="xpo"' + (c.lane === "xpo" ? " selected" : "") + ">" + esc(T("laneXpo")) + "</option>" +
+      '<option value="wwex"' + (c.lane === "wwex" ? " selected" : "") + ">" + esc(T("laneWwex")) + "</option>" +
+      '<option value="other"' + (c.lane === "other" ? " selected" : "") + ">" + esc(T("laneOther")) + "</option>" +
+      "</select></div>" +
       inp("trailer", T("trailer"), c.trailer) +
       '<div><label>' + esc(T("seal")) + '</label><input data-obr-f="seal" autocomplete="off" value="' + esc(c.seal) + '"' + (c.seal_na ? " disabled" : "") + '>' +
       '<label style="font-weight:500"><input type="checkbox" data-obr-f="seal_na"' + (c.seal_na ? " checked" : "") + '> ' + esc(T("sealNa")) + '</label></div>' +
@@ -688,6 +704,43 @@
     return loadHolds().then(function (h) { state.holds = h; return h; });
   }
 
+  function retailLane(rec) {
+    var lane = str(rec.lane).toLowerCase();
+    if (lane === "xpo" || lane === "wwex" || lane === "other") return lane;
+    var carrier = str(rec.carrier).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (carrier.indexOf("XPO") === 0) return "xpo";
+    if (carrier.indexOf("WWEX") === 0 || carrier.indexOf("WORLDWIDE") === 0 || carrier.indexOf("SPEEDSHIP") === 0) return "wwex";
+    return "other";
+  }
+  function retailLoadFrom(rec) {
+    var lines = (rec.lines || []).filter(function (l) { return str(l.flavor) || str(l.flavor_code) || str(l.lot) || str(l.cases); });
+    var lots = [];
+    lines.forEach(function (l) {
+      var lot = str(l.lot);
+      if (lot && lots.indexOf(lot) < 0) lots.push(lot);
+    });
+    var pallets = str(rec.pallet_count);
+    var who = str(rec.released_by);
+    return {
+      ship_date: mtDay(new Date().toISOString()),
+      recipient: str(rec.customer),
+      address: str(rec.ship_to),
+      carrier: str(rec.carrier),
+      po_num: str(rec.po),
+      bol_number: str(rec.bol_number) || str(rec.pro_bol),
+      pallet_count: pallets === "" ? null : num(pallets),
+      seal_number: rec.seal_na ? "N/A" : str(rec.seal),
+      lane: retailLane(rec),
+      lot: lots.join(", "),
+      contents: lines.map(function (l) { return str(l.flavor || l.flavor_code) + " " + num(l.cases) + " cs"; }).join("; "),
+      notes: "[[PALLETS:" + JSON.stringify({ lines: lines.map(function (l) {
+        return { flavor: str(l.flavor || l.flavor_code), lot: str(l.lot), best_by: str(l.best_by), cases: num(l.cases) };
+      }) }) + "]]",
+      entered_by: who,
+      tracking: str(rec.pro_bol),
+      requested_by: who
+    };
+  }
   function submit(kind) {
     if (state.saving) return;
     var c = state.cur;
@@ -700,6 +753,7 @@
         if (!ok || !client()) { toast(T("offline"), 6000); return; }
         state.saving = true;
         toast(T("saving"));
+        var snap = c;
         var row = buildRow(c, kind === "release" ? "RELEASED" : "REJECTED", ev, userEmail());
         var photo = state.photo;
         return client().from("qc_forms").insert(row).select("*").then(function (r) {
@@ -718,7 +772,15 @@
             state.tab = "detail";
             state.detailId = saved.id;
             toast(good ? T("saved") + " - " + row.result : T("readback"), 5000);
+            var shipWrite = Promise.resolve();
+            if (kind === "release" && root.DB && typeof root.DB.upsertRetailLoad === "function") {
+              var load = retailLoadFrom(snap);
+              shipWrite = root.DB.upsertRetailLoad(load, load.entered_by).then(function (res) {
+                if (!res || res.ok === false) toast(T("shipLogFail"), 7000);
+              }).catch(function () { toast(T("shipLogFail"), 7000); });
+            }
             var after = photo ? attachPhoto(saved, photo) : Promise.resolve();
+            after = shipWrite.then(function () { return after; });
             return after.then(function () { return loadRows(); }).then(function () { if (state.active) render(); });
           });
         }).catch(function (e) {
@@ -973,7 +1035,7 @@
   var api = {
     FORM_TYPE: FORM_TYPE, TRAILER: TRAILER, PRODUCT: PRODUCT, TXT: TXT,
     open: open, render: render,
-    emptyRecord: emptyRecord, evaluate: evaluate, buildRow: buildRow, groupOrders: groupOrders,
+    emptyRecord: emptyRecord, evaluate: evaluate, buildRow: buildRow, retailLoadFrom: retailLoadFrom, groupOrders: groupOrders,
     filterRows: filterRows, csvText: csvText, exportRows: exportRows, lineHold: lineHold, normLot: normLot,
     rejectReasonText: rejectReasonText, pdfFor: pdfFor, _state: state
   };

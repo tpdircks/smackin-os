@@ -246,13 +246,50 @@ window.DB = (function () {
     }
     return { data: rows, error: null };
   }
+  // Keyset page so the (ship_date desc, id) index is used. Offset .range()
+  // walks the same rows again on every page. "After" a row is an earlier
+  // ship_date, or the same ship_date with a greater id.
+  function shipLit(v) {
+    const s = String(v == null ? "" : v);
+    if (/^[0-9A-Za-z-]+$/.test(s)) return s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  function shipKeysetOr(cursor) {
+    const id = shipLit(cursor.id);
+    const day = cursor.ship_date;
+    if (day == null || day === "") {
+      return "and(ship_date.is.null,id.gt." + id + "),ship_date.not.is.null";
+    }
+    const d = shipLit(day);
+    return "ship_date.lt." + d + ",and(ship_date.eq." + d + ",id.gt." + id + ")";
+  }
+  async function readShippingRecent(cap) {
+    const max = cap == null ? 3000 : cap;
+    const rows = [];
+    let cursor = null;
+    while (rows.length < max) {
+      const size = Math.min(PAGE_ROWS, max - rows.length);
+      let q = sb.from("shipping_log").select("*")
+        .order("ship_date", { ascending: false })
+        .order("id", { ascending: true })
+        .limit(size);
+      if (cursor) q = q.or(shipKeysetOr(cursor));
+      const res = await q;
+      if (res && res.error) throw new Error(res.error.message || "Cloud read failed");
+      const part = (res && res.data) || [];
+      for (let i = 0; i < part.length; i++) rows.push(part[i]);
+      if (part.length < size) break;
+      const last = part[part.length - 1];
+      if (!last || (cursor && String(last.id) === String(cursor.id) && String(last.ship_date || "") === String(cursor.ship_date || ""))) break;
+      cursor = { ship_date: last.ship_date, id: last.id };
+    }
+    return { data: rows, error: null };
+  }
   // Newest shipments fill the archive window. One-off rows (not sync:*) have
   // older ship dates, so a newest-N read drops them once ShipStation rows pass
   // the page size. Always union those rows back in.
   async function loadShippingLog() {
-    const recent = await readRows(function () {
-      return sb.from("shipping_log").select("*").order("ship_date", { ascending: false }).order("id", { ascending: false });
-    }, 3000);
+    const recent = await readShippingRecent(3000);
     let manual = [];
     let queue = [];
     try {
@@ -346,7 +383,8 @@ window.DB = (function () {
       cache.seasLots = (sl && sl.data ? sl.data : []).map(r => ({
         id: r.id, flavor_code: r.flavor_code, product: r.product, lot: r.lot,
         manufacturer: r.manufacturer, exp: r.exp, weight: Number(r.weight) || 0,
-        location: r.location || "", status: r.status || "Good", received_at: r.received_at
+        location: r.location || "", status: r.status || "Good", received_at: r.received_at,
+        lot_status: r.lot_status || "", review_note: r.review_note || ""
       }));
       cache.orders = (od && od.data ? od.data : []).map(r => ({
         id: r.id, customer: r.customer, customer_po: r.customer_po, appointment: r.appointment,
@@ -427,7 +465,14 @@ window.DB = (function () {
         entered_by: r.entered_by, created_at: r.created_at
       }));
       cache.prodDays = (pday && pday.data ? pday.data : []);
-      cache.prodPallets = (ppal && ppal.data ? ppal.data : []);
+      cache.prodPallets = (ppal && ppal.data ? ppal.data : []).map(function (r) {
+        const copy = Object.assign({}, r);
+        delete copy.updated_at;
+        copy.lot = r.lot == null ? "" : String(r.lot);
+        copy.best_by = r.best_by ? String(r.best_by).slice(0, 10) : "";
+        copy.lot_derived = r.lot_derived === true;
+        return copy;
+      });
       cache.refDocs = (refd && refd.data ? refd.data : []);
       cache.returnsLog = (rtl && rtl.data ? rtl.data : []).map(r => ({
         id: r.id, channel: r.channel, marketplace: r.marketplace, return_date: r.return_date,
@@ -865,11 +910,28 @@ window.DB = (function () {
     emit();
   }
   async function updateSeasLot(id, patch, op) {
-    const p = { flavor_code: patch.flavor_code || "", product: patch.product || "", lot: patch.lot || "",
-      manufacturer: patch.manufacturer || "", exp: patch.exp || null, weight: Number(patch.weight) || 0, location: patch.location || "" };
+    const cur = (cache.seasLots || []).find(x => String(x.id) === String(id));
+    const p = {
+      flavor_code: patch.flavor_code != null ? patch.flavor_code : (cur ? cur.flavor_code || "" : ""),
+      product: patch.product != null ? patch.product : (cur ? cur.product || "" : ""),
+      lot: patch.lot != null ? patch.lot : (cur ? cur.lot || "" : ""),
+      manufacturer: patch.manufacturer != null ? patch.manufacturer : (cur ? cur.manufacturer || "" : ""),
+      exp: patch.exp !== undefined ? (patch.exp || null) : (cur ? cur.exp || null : null),
+      weight: patch.weight !== undefined ? (Number(patch.weight) || 0) : (cur ? Number(cur.weight) || 0 : 0),
+      location: patch.location != null ? patch.location : (cur ? cur.location || "" : "")
+    };
+    if (patch.lot_status !== undefined) p.lot_status = patch.lot_status;
+    if (patch.review_note !== undefined) p.review_note = patch.review_note;
     const logEntry = { a: "Seasoning edited", d: (p.product || p.flavor_code) + " lot " + p.lot, u: op, t: new Date().toISOString() };
     if (mode === "cloud") {
       await must(sb.from("seasoning_lots").update(p).eq("id", id), "seasoning_lots");
+      if (p.lot_status !== undefined || p.review_note !== undefined) {
+        const back = await sb.from("seasoning_lots").select("id,lot_status,review_note").eq("id", id).limit(1);
+        const got = back && back.data && back.data[0];
+        if (!got) return { ok: false, msg: "Seasoning lot was not saved" };
+        if (p.lot_status !== undefined && got.lot_status !== p.lot_status) return { ok: false, msg: "Status did not save" };
+        if (p.review_note !== undefined && String(got.review_note || "") !== String(p.review_note)) return { ok: false, msg: "Note did not save" };
+      }
       await cloud.addLog(logEntry); await cloud.loadAll();
     } else {
       const l = (cache.seasLots || []).find(x => String(x.id) === String(id)); if (l) Object.assign(l, p);
@@ -1225,12 +1287,20 @@ window.DB = (function () {
     return { ok: true };
   }
   async function addProdPallet(rec, op) {
+    const lot = String(rec.lot || "").trim();
+    const bestRaw = String(rec.best_by || "").trim();
+    const best = bestRaw ? bestRaw.slice(0, 10) : "";
     const row = {
       prod_date: rec.prod_date, channel: rec.channel || "retail", line: rec.line || "",
       flavor_code: rec.flavor_code || "", cases: Number(rec.cases) || 0,
       log_time: rec.log_time || "", notes: rec.notes || "", entered_by: op || "",
       created_at: new Date().toISOString()
     };
+    if (lot) {
+      row.lot = lot;
+      row.lot_derived = false;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(best)) row.best_by = best;
     const logEntry = { a: "Pallet logged", d: row.flavor_code + " " + row.cases + " cases (L" + row.line + ")", u: op, t: row.created_at };
     if (mode === "cloud") {
       const r = await sb.from("production_pallets").insert(row).select();
@@ -1241,7 +1311,33 @@ window.DB = (function () {
       row.id = "pp_" + Date.now(); cache.prodPallets.unshift(row); local.addLog(logEntry); local.save();
     }
     emit();
-    return { ok: true };
+    return { ok: true, id: row.id || "" };
+  }
+  // Inline lot / best-by edit. Only those two columns, plus lot_derived false
+  // because a person typed them. Does not emit, so the pallet table is not rebuilt.
+  async function updateProdPallet(id, patch) {
+    patch = patch || {};
+    const lot = patch.lot != null ? String(patch.lot).trim() : "";
+    const bestRaw = patch.best_by != null ? String(patch.best_by).trim() : "";
+    const best = bestRaw ? bestRaw.slice(0, 10) : "";
+    if (best && !/^\d{4}-\d{2}-\d{2}$/.test(best)) return { ok: false, msg: "Enter a date" };
+    const body = { lot: lot || null, best_by: best || null, lot_derived: false };
+    const cur = (cache.prodPallets || []).find(p => String(p.id) === String(id));
+    if (mode !== "cloud") {
+      if (cur) Object.assign(cur, { lot: lot, best_by: best, lot_derived: false });
+      local.save();
+      return { ok: true };
+    }
+    const upd = await sb.from("production_pallets").update(body).eq("id", id).select("id");
+    if (upd && upd.error) return { ok: false, msg: upd.error.message || "save failed" };
+    const back = await sb.from("production_pallets").select("id,lot,best_by,lot_derived").eq("id", id).limit(1);
+    const got = back && back.data && back.data[0];
+    if (!got) return { ok: false, msg: "Pallet was not saved" };
+    if (String(got.lot || "") !== lot) return { ok: false, msg: "Lot did not save" };
+    if (String(got.best_by || "").slice(0, 10) !== best) return { ok: false, msg: "Best-by did not save" };
+    if (got.lot_derived !== false) return { ok: false, msg: "Lot was still marked from the day" };
+    if (cur) Object.assign(cur, { lot: lot, best_by: best, lot_derived: false });
+    return { ok: true, row: got };
   }
   async function deleteProdPallet(id, op) {
     if (mode === "cloud") { await must(sb.from("production_pallets").delete().eq("id", id), "production_pallets"); }
@@ -2940,6 +3036,7 @@ window.DB = (function () {
       hold_qty: opts.qty == null || opts.qty === "" || isNaN(Number(opts.qty)) ? null : Number(opts.qty),
       hold_reason: reason,
       receiving_log_id: null,
+      location: loc || null,
       status: "held"
     };
     if (mode !== "cloud") {
@@ -2987,8 +3084,7 @@ window.DB = (function () {
       disposition: disp,
       disposition_at: now,
       disposition_note: disp === "released" && (!note || note.toLowerCase() === "quality released") ? "Quality released" : note,
-      disposition_by: by,
-      updated_at: now
+      disposition_by: by
     };
     const saved = await patchHold(hold.id, patch);
     if (saved && saved.ok === false) return saved;
@@ -3029,8 +3125,7 @@ window.DB = (function () {
       disposition: "released",
       disposition_at: now,
       disposition_note: note,
-      disposition_by: by || "",
-      updated_at: now
+      disposition_by: by || ""
     };
     const held = await listHeld();
     const mine = held.filter(h => coaHoldMatch(h, opts));
@@ -3056,6 +3151,7 @@ window.DB = (function () {
       hold_qty: opts.qty == null || opts.qty === "" || isNaN(Number(opts.qty)) ? null : Number(opts.qty),
       hold_reason: reason,
       receiving_log_id: coaUuid(opts.recvId) ? opts.recvId : null,
+      location: "QA-HOLD",
       status: "held"
     };
     const held = await listHeld();
@@ -3078,7 +3174,7 @@ window.DB = (function () {
         hold_reason: reason,
         hold_qty: row.hold_qty,
         item_name: row.item_name || undefined,
-        updated_at: new Date().toISOString()
+        location: "QA-HOLD"
       }).eq("id", open[0].id).select("*");
       if (upd && upd.error) return { ok: false, msg: upd.error.message || "hold_log" };
       return (upd.data && upd.data[0]) || open[0];
@@ -3145,8 +3241,7 @@ window.DB = (function () {
       disposition: "released",
       disposition_at: now,
       disposition_note: note,
-      disposition_by: by || "",
-      updated_at: now
+      disposition_by: by || ""
     };
     const loc = String((opts && opts.location) || "").toUpperCase();
     if (loc !== "QUARANTINE" && loc !== "QA-HOLD") return [];
@@ -3219,6 +3314,76 @@ window.DB = (function () {
     emit(); return { ok: true };
   }
 
+  // One retail trailer load in shipping_log. Key is po + BOL + ship day.
+  // A second save updates that row. ShipStation rows (entered_by sync:) are never written.
+  async function upsertRetailLoad(rec, op) {
+    rec = rec || {};
+    if (mode !== "cloud") return { ok: false, msg: "Not connected" };
+    const who = String(op || rec.entered_by || "").trim();
+    if (!who || who.indexOf("sync:") === 0) return { ok: false, msg: "operator" };
+    const day = String(rec.ship_date || "").slice(0, 10);
+    const po = String(rec.po_num || "").trim();
+    const bol = String(rec.bol_number || "").trim();
+    if (!day || !po) return { ok: false, msg: "PO and ship date are required" };
+    const row = {
+      ship_date: day,
+      ship_type: "retail",
+      recipient: rec.recipient || "",
+      address: rec.address || "",
+      carrier: rec.carrier || "",
+      tracking: rec.tracking || "",
+      requested_by: rec.requested_by || who,
+      contents: rec.contents || "",
+      lot: rec.lot || "",
+      status: "Shipped",
+      cost: 0,
+      notes: rec.notes || "",
+      entered_by: who
+    };
+    applyShipLane(row, rec);
+    let q = sb.from("shipping_log").select("id,entered_by").eq("po_num", po).eq("ship_date", day).limit(20);
+    q = bol ? q.eq("bol_number", bol) : q.is("bol_number", null);
+    const found = await q;
+    if (found && found.error) return { ok: false, msg: found.error.message || "shipping_log" };
+    const mine = ((found && found.data) || []).filter(function (r) {
+      return String(r.entered_by || "").indexOf("sync:") !== 0;
+    });
+    let id = "";
+    if (mine.length) {
+      id = mine[0].id;
+      const upd = await sb.from("shipping_log").update(row).eq("id", id).select("id");
+      if (upd && upd.error) return { ok: false, msg: upd.error.message || "shipping_log" };
+    } else {
+      const ins = await sb.from("shipping_log").insert(row).select("id");
+      if (ins && ins.error) return { ok: false, msg: ins.error.message || "shipping_log" };
+      id = ins && ins.data && ins.data[0] ? ins.data[0].id : "";
+    }
+    if (!id) return { ok: false, msg: "shipping_log" };
+    const back = await sb.from("shipping_log").select("id,ship_type,ship_date,recipient,po_num,bol_number,pallet_count,carrier,seal_number,lane,lot,contents,entered_by,status,notes").eq("id", id).limit(1);
+    const got = back && back.data && back.data[0];
+    if (!got) return { ok: false, msg: "Shipping log write failed" };
+    if (String(got.entered_by || "").indexOf("sync:") === 0) return { ok: false, msg: "Shipping log write failed" };
+    if (String(got.po_num || "") !== po) return { ok: false, msg: "Shipping log write failed" };
+    if (String(got.bol_number || "") !== bol) return { ok: false, msg: "Shipping log write failed" };
+    if (String(got.ship_date || "").slice(0, 10) !== day) return { ok: false, msg: "Shipping log write failed" };
+    if (String(got.ship_type || "") !== "retail") return { ok: false, msg: "Shipping log write failed" };
+    if (String(got.status || "") !== "Shipped") return { ok: false, msg: "Shipping log write failed" };
+    const mapped = {
+      id: got.id, ship_date: got.ship_date, ship_type: got.ship_type, recipient: got.recipient || "",
+      address: rec.address || "", carrier: got.carrier || "", tracking: rec.tracking || "",
+      requested_by: rec.requested_by || who, contents: got.contents || "", lot: got.lot || "",
+      status: got.status || "Shipped", cost: 0, notes: got.notes || "", entered_by: got.entered_by || "",
+      created_at: "", lane: got.lane || "", po_num: got.po_num || "", bol_number: got.bol_number || "",
+      pallet_count: got.pallet_count == null || got.pallet_count === "" ? "" : Number(got.pallet_count),
+      carton_count: "", weight_lb: "", freight_class: "", seal_number: got.seal_number || "",
+      pickup_date: "", hold_log_id: "", qa_hold: false
+    };
+    const idx = (cache.shippingLog || []).findIndex(function (x) { return String(x.id) === String(id); });
+    if (idx >= 0) cache.shippingLog[idx] = Object.assign({}, cache.shippingLog[idx], mapped);
+    else cache.shippingLog.unshift(mapped);
+    return { ok: true, id: id, row: got };
+  }
+
   return {
     init, onChange, refresh: function () { return refreshFromCloud(true); }, get mode() { return mode; },
     demandLines, demandPoStage, dtFinished, saveDemandPoStage, clearDemandPoStage, importDemand, reconcileDemandOpen, setDemandStatus, shipDemandPO, clearDemandBatch, clearAllDemand, remapDemandFlavors,
@@ -3231,13 +3396,13 @@ window.DB = (function () {
     HOLD_LOCATIONS, ADJUST_SKIP_LOCATIONS, adjustTargetLocation,
     purchaseOrders, supplierName, createPO, setPOStatus, deletePO, receivePO,
     receive, move, adjust, adjustTotal, produce, resetDemo, updateItemFields, createItem,
-    prodDay, prodPallets, setProdDay, addProdPallet, deleteProdPallet,
+    prodDay, prodPallets, setProdDay, addProdPallet, updateProdPallet, deleteProdPallet,
     returnStock, pullStock, seasLots, addSeasLot, setSeasLotStatus, updateSeasLot, quarantineExpiredSeas,
     seedLots, addSeedLot, setSeedLotStatus, updateSeedLot,
     stockBuild, setStockBuildOnHand,
     deadStock, flagDeadStock, clearDeadStock,
     pallets, palletByLpn, mintPallet, putawayPallet, pickPallet, newLpn, isLpn,
-    shippingLog, addShipping, setShippingStatus, updateShipping, deleteShipping,
+    shippingLog, addShipping, setShippingStatus, updateShipping, deleteShipping, upsertRetailLoad,
     receivingLog, addReceivingLog, updateReceivingLog, deleteReceivingLog, setRawExpires,
     setRawCoa, placeRawCoaHold, clearRawCoaHold, releaseRawCoa, releaseHeldQty, settleStockHold,
     improvements, addImprovement, updateImprovement, setImprovementStatus, deleteImprovement,

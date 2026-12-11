@@ -134,7 +134,7 @@ eq(index.indexOf('src="app.js?b=222"') >= 0, "app bust");
 eq(index.indexOf('src="db.js?b=112"') >= 0, "db bust");
 eq(index.indexOf('src="data-health.js?b=20"') >= 0, "data health bust");
 eq(index.indexOf('src="trace.js?b=30"') >= 0, "trace bust");
-eq(index.indexOf('src="receiving-sop.js?b=10"') >= 0, "sop bust");
+eq(index.indexOf('src="receiving-sop.js?b=11"') >= 0, "sop bust");
 eq(index.indexOf('src="raw-coa.js?b=9"') >= 0, "coa bust");
 eq(index.indexOf('src="sw-escape.js?b=36"') >= 0, "escape bust");
 eq(dhSrc.indexOf("\u2014") < 0, "data health dash");
