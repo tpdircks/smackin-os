@@ -2,7 +2,7 @@
 
 UI on top of schema that is already in project `otwjxqhhwljwfyqbfuxz`. No new tables, no migrations, no edge-function deploy. `supabase/functions/os-viewer` is Brian's gateway and is not changed here. See `docs/erp-reader.md` for the later allowlist note.
 
-Cache: `smackin-inv-v353`.
+Cache: `smackin-inv-v354`.
 
 ## What the screens do
 

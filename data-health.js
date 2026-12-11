@@ -726,6 +726,99 @@
     var days = businessDaysAgo(last, now);
     return { gap: days >= 5, last: last, days: days };
   }
+  function counterNum(v) {
+    if (v == null || v === "") return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+  function signedDelta(n) {
+    var v = Math.round(Number(n));
+    if (!isFinite(v)) return "";
+    return (v > 0 ? "+" : "") + String(v);
+  }
+  function slashDate(iso) {
+    var p = String(iso || "").split("-");
+    if (p.length < 3) return String(iso || "");
+    return String(Number(p[1])) + "/" + String(Number(p[2]));
+  }
+  // Retail metal-detector days only. A blank counter is not a production day
+  // and is not compared. The previous production day is the prior retail day
+  // that recorded a start or an end. Nothing here writes a counter.
+  function counterGaps(rows) {
+    var days = [];
+    var seen = {};
+    (rows || []).forEach(function (r) {
+      if (!r) return;
+      if (String(r.channel || "retail").toLowerCase() !== "retail") return;
+      var date = String(r.prod_date || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || seen[date]) return;
+      var start = counterNum(r.counter_start);
+      var end = counterNum(r.counter_end);
+      if (start == null && end == null) return;
+      seen[date] = 1;
+      days.push({ date: date, start: start, end: end });
+    });
+    days.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var gaps = [];
+    var prev = null;
+    days.forEach(function (d) {
+      if (prev && d.start != null && prev.end != null && d.start !== prev.end) {
+        gaps.push({
+          date: d.date,
+          start: d.start,
+          end: d.end,
+          prevDate: prev.date,
+          prevEnd: prev.end,
+          delta: d.start - prev.end
+        });
+      }
+      prev = d;
+    });
+    return gaps;
+  }
+  function counterFormWarning(rows, date, startValue) {
+    var start = counterNum(startValue);
+    if (start == null) return "";
+    var day = String(date || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
+    var gaps = counterGaps(rows);
+    var hit = null;
+    for (var i = 0; i < gaps.length; i++) {
+      if (gaps[i].date === day && gaps[i].start === start) { hit = gaps[i]; break; }
+    }
+    if (!hit) {
+      var days = [];
+      var seen = {};
+      (rows || []).forEach(function (r) {
+        if (!r || String(r.channel || "retail").toLowerCase() !== "retail") return;
+        var d = String(r.prod_date || "").slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= day || seen[d]) return;
+        var end = counterNum(r.counter_end);
+        var st = counterNum(r.counter_start);
+        if (st == null && end == null) return;
+        seen[d] = 1;
+        days.push({ date: d, end: end });
+      });
+      days.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+      var prev = days.length ? days[days.length - 1] : null;
+      if (!prev || prev.end == null || prev.end === start) return "";
+      hit = { date: day, start: start, prevDate: prev.date, prevEnd: prev.end, delta: start - prev.end };
+    }
+    return "Start count " + hit.start + " does not match the previous production day " + slashDate(hit.prevDate) + " end " + hit.prevEnd + " (" + signedDelta(hit.delta) + "). The counter was not changed.";
+  }
+  function counterGapHtml(gaps) {
+    if (!gaps) return "";
+    if (!gaps.length) {
+      return '<div class="ex ok"><b>Metal detector counter.</b> Each production day starts where the previous production day ended.</div>';
+    }
+    var bits = gaps.map(function (g) { return esc(slashDate(g.date)) + " (" + esc(signedDelta(g.delta)) + ")"; });
+    var table = '<div class="tblwrap"><table><thead><tr><th>Production day</th><th class="right">Start</th><th>Previous day</th><th class="right">Previous end</th><th class="right">Difference</th></tr></thead><tbody>' +
+      gaps.map(function (g) {
+        return "<tr><td>" + esc(slashDate(g.date)) + "</td><td class=\"right\">" + esc(g.start) + "</td><td>" + esc(slashDate(g.prevDate)) + "</td><td class=\"right\">" + esc(g.prevEnd) + "</td><td class=\"right\">" + esc(signedDelta(g.delta)) + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+    return '<div class="ex warn"><b>Metal detector counter gap.</b> The start count does not match the previous production day\'s end on ' +
+      bits.join(", ") + ". Nothing was changed.</div>" + table;
+  }
   function readList(q) {
     return q.then(function (r) { return r; }).catch(function () { return { data: [], error: true }; });
   }
@@ -736,7 +829,8 @@
       readList(c.from("receiving_log").select("recv_date").order("recv_date", { ascending: false }).limit(30)),
       readList(c.from("kv_status").select("key,value").in("key", ["sps:last_sync", "demand:open-snapshot"])),
       readList(c.from("demand_lines").select("created_at,batch_id,batch_label,source,status").in("status", ["Open", "New"]).order("created_at", { ascending: false }).limit(40)),
-      readList(c.from("receiving_log").select("recv_date,supplier,po_num,contents,lot,qty_received,invoice_pending,item_id").order("recv_date", { ascending: false }).limit(3000))
+      readList(c.from("receiving_log").select("recv_date,supplier,po_num,contents,lot,qty_received,invoice_pending,item_id").order("recv_date", { ascending: false }).limit(3000)),
+      readList(c.from("production_days").select("prod_date,channel,counter_start,counter_end").order("prod_date", { ascending: true }).limit(2000))
     ]).then(function (rs) {
       var now = new Date();
       var today = denverStamp(now).date;
@@ -781,7 +875,8 @@
         spsFeed: (rs[3] && rs[3].error && rs[4] && rs[4].error) ? null : spsFeed({ sync: sync, demandAt: demandAt, demandBatch: demandBatch, now: now }),
         recv: (rs[2] && rs[2].error) ? null : receivingGap({ lastReceipt: lastRecv, now: now }),
         invoicePending: (rs[5] && rs[5].error) ? null : pendingInvoices(receipts, today),
-        unknownSupplier: (rs[5] && rs[5].error) ? null : unknownSuppliers(receipts)
+        unknownSupplier: (rs[5] && rs[5].error) ? null : unknownSuppliers(receipts),
+        counterGaps: (rs[6] && rs[6].error) ? null : counterGaps((rs[6] && rs[6].data) || [])
       };
     }).catch(function () { return null; });
   }
@@ -837,11 +932,37 @@
         html += receiptTable(guard.unknownSupplier, false);
       }
     }
+    if (guard.counterGaps) html += counterGapHtml(guard.counterGaps);
     return html;
+  }
+  function paintCounterForm() {
+    if (!document || typeof document.querySelector !== "function") return;
+    var input = document.querySelector('input[onchange*="counter_start"]');
+    if (!input || !input.parentNode) return;
+    var dateEl = document.querySelector('#view input[type="date"]');
+    var date = dateEl ? dateEl.value : "";
+    var rows = [];
+    try { rows = (window.DB && typeof window.DB.prodDays === "function") ? window.DB.prodDays() : []; } catch (e) { rows = []; }
+    var msg = counterFormWarning(rows, date, input.value);
+    var existing = document.getElementById("pl-counter-warn");
+    if (!msg) {
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+      return;
+    }
+    if (!existing) {
+      existing = document.createElement("p");
+      existing.id = "pl-counter-warn";
+      existing.className = "hint";
+      if (existing.style) { existing.style.color = "#9a3412"; existing.style.fontWeight = "700"; }
+      var host = input.parentNode;
+      if (host.parentNode) host.parentNode.insertBefore(existing, host.nextSibling);
+      else host.appendChild(existing);
+    }
+    if (existing.textContent !== msg) existing.textContent = msg;
   }
 
   var dhOpen = false;
-  window.DATAHEALTH = { forTest: { isTestRow: isTestRow, stuckSummary: stuckSummary, demandFlagHtml: demandFlagHtml, missingPmacDays: missingPmacDays, pmacStaleness: pmacStaleness, pmacStaleHtml: pmacStaleHtml, prettyPmacDate: prettyPmacDate, prettyDay: prettyDay, denverStamp: denverStamp, stampDenver: stampDenver, businessHoursSince: businessHoursSince, addDays: addDays, LOOKBACK_DAYS: LOOKBACK_DAYS, sources: SOURCES, PAUSED_FEEDS: PAUSED_FEEDS, daysAgo: daysAgo, businessDaysAgo: businessDaysAgo, ageOf: ageOf, statusOf: statusOf, renderRow: renderRow, tally: tally, summaryHtml: summaryHtml, expiredOutsideHold: expiredOutsideHold, lotWarning: lotWarning, spsQuiet: spsQuiet, spsFeed: spsFeed, receivingGap: receivingGap, pendingInvoices: pendingInvoices, unknownSuppliers: unknownSuppliers, calendarDays: calendarDays, INVOICE_PENDING_DAYS: INVOICE_PENDING_DAYS, shieldedLoc: shieldedLoc, guardHtml: guardHtml }, lotWarning: lotWarning, expiredOutsideHold: expiredOutsideHold, open: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); dhOpen = true; markActive(); render(); } };
+  window.DATAHEALTH = { forTest: { isTestRow: isTestRow, stuckSummary: stuckSummary, demandFlagHtml: demandFlagHtml, missingPmacDays: missingPmacDays, pmacStaleness: pmacStaleness, pmacStaleHtml: pmacStaleHtml, prettyPmacDate: prettyPmacDate, prettyDay: prettyDay, denverStamp: denverStamp, stampDenver: stampDenver, businessHoursSince: businessHoursSince, addDays: addDays, LOOKBACK_DAYS: LOOKBACK_DAYS, sources: SOURCES, PAUSED_FEEDS: PAUSED_FEEDS, daysAgo: daysAgo, businessDaysAgo: businessDaysAgo, ageOf: ageOf, statusOf: statusOf, renderRow: renderRow, tally: tally, summaryHtml: summaryHtml, expiredOutsideHold: expiredOutsideHold, lotWarning: lotWarning, spsQuiet: spsQuiet, spsFeed: spsFeed, receivingGap: receivingGap, pendingInvoices: pendingInvoices, unknownSuppliers: unknownSuppliers, calendarDays: calendarDays, INVOICE_PENDING_DAYS: INVOICE_PENDING_DAYS, shieldedLoc: shieldedLoc, guardHtml: guardHtml, counterGaps: counterGaps, counterFormWarning: counterFormWarning, counterGapHtml: counterGapHtml, signedDelta: signedDelta, slashDate: slashDate }, lotWarning: lotWarning, expiredOutsideHold: expiredOutsideHold, open: function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); dhOpen = true; markActive(); render(); } };
 
   function markActive() { try { var nav = $("nav"); if (!nav) return; nav.querySelectorAll(".navitem.active").forEach(function (b) { b.classList.remove("active"); }); var m = $("dh-nav"); if (m) m.classList.add("active"); } catch (e) {} }
   function injectNav() {
@@ -862,7 +983,12 @@
   });
   window.SMK_VIEW_LOCKS = window.SMK_VIEW_LOCKS || [];
   window.SMK_VIEW_LOCKS.push(function () { return dhOpen; });
-  try { var mo = new MutationObserver(function () { injectNav(); }); mo.observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t || !t.getAttribute || String(t.getAttribute("onchange") || "").indexOf("counter_start") < 0) return;
+    paintCounterForm();
+  });
+  try { var mo = new MutationObserver(function () { injectNav(); paintCounterForm(); }); mo.observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(injectNav, 500); });
   else setTimeout(injectNav, 500);
 })();

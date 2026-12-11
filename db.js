@@ -1268,6 +1268,7 @@ window.DB = (function () {
 
   // ---------- Daily Production log (Retail pallet log + per-day header) ----------
   function prodDay(date, channel) { channel = channel || "retail"; return (cache.prodDays || []).find(d => d.prod_date === date && (d.channel || "retail") === channel) || null; }
+  function prodDays() { return cache.prodDays || []; }
   function prodPallets(date) { return (cache.prodPallets || []).filter(p => p.prod_date === date); }
   async function setProdDay(date, channel, patch, op) {
     channel = channel || "retail";
@@ -3303,6 +3304,7 @@ window.DB = (function () {
       lot: opts.lot,
       recvId: opts.recvId,
       by: by,
+      at: opts.at,
       releaseNote: opts.note || "",
       location: loc,
       quiet: opts.quiet
@@ -3396,7 +3398,7 @@ window.DB = (function () {
     HOLD_LOCATIONS, ADJUST_SKIP_LOCATIONS, adjustTargetLocation,
     purchaseOrders, supplierName, createPO, setPOStatus, deletePO, receivePO,
     receive, move, adjust, adjustTotal, produce, resetDemo, updateItemFields, createItem,
-    prodDay, prodPallets, setProdDay, addProdPallet, updateProdPallet, deleteProdPallet,
+    prodDay, prodDays, prodPallets, setProdDay, addProdPallet, updateProdPallet, deleteProdPallet,
     returnStock, pullStock, seasLots, addSeasLot, setSeasLotStatus, updateSeasLot, quarantineExpiredSeas,
     seedLots, addSeedLot, setSeedLotStatus, updateSeedLot,
     stockBuild, setStockBuildOnHand,
