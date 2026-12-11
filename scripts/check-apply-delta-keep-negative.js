@@ -22,6 +22,6 @@ eq(rule(-400, 400) === null, "offset to zero deleted");
 eq(rule(100, -150) === null, "positive picked below zero deleted");
 eq(rule(null, -10) === null, "new negative not created");
 eq(rule(10, 5) === 15, "positive add");
-eq(read("build-id.txt").trim() === "smackin-inv-v351", "build id v338");
+eq(read("build-id.txt").trim() === "smackin-inv-v352", "build id v338");
 if (fails) { console.log(fails + " failed"); process.exit(1); }
 console.log("check-apply-delta-keep-negative: all passed");
