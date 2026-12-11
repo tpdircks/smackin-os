@@ -15,6 +15,7 @@
 
   var doc = root.document;
   var LANE_RE = /\[\[LANE:([\s\S]*?)\]\]/;
+  var PALLETS_RE = /\[\[PALLETS:([\s\S]*?)\]\]/;
   var SHIPSYNC_RE = /\[\[SHIPSYNC:/;
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   var LS_HOLDS = "smk-hold-log-v1";
@@ -93,6 +94,7 @@
       hintWwex: "BOL, carton count, weight, customer PO, and ship-to address are required. A PRO is required to mark Shipped. Set status to Pending to save before the PRO is assigned.",
       hintSs: "Order #, cartons, and weight are optional. Synced ShipStation rows stay read-only except the lot and the QA hold check.",
       hintOther: "Use Other for samples and one-offs. Pick a lane for an XPO, WWEX, or ShipStation shipment.",
+      palletLots: "Pallet lots",
       need: "{label} is required.",
       numReq: "{label} needs a number greater than 0.",
       proBol: "{lane} cannot be marked Shipped without a PRO and a BOL.",
@@ -135,6 +137,7 @@
       hintWwex: "BOL, cajas, peso, PO del cliente y direccion son obligatorios. El PRO es obligatorio para marcar Enviado. Use Pendiente para guardar antes del PRO.",
       hintSs: "Pedido, cajas y peso son opcionales. Las filas sincronizadas de ShipStation quedan de solo lectura, salvo el lote y la revision de QA hold.",
       hintOther: "Use Otro para muestras y envios sueltos. Elija un canal para XPO, WWEX o ShipStation.",
+      palletLots: "Lotes por pallet",
       need: "{label} es obligatorio.",
       numReq: "{label} necesita un numero mayor que 0.",
       proBol: "{lane} no se puede marcar Enviado sin PRO y BOL.",
@@ -177,6 +180,7 @@
       hintWwex: "BOL, caixas, peso, PO do cliente e endereco sao obrigatorios. O PRO e obrigatorio para marcar Enviado. Use Pendente para salvar antes do PRO.",
       hintSs: "Pedido, caixas e peso sao opcionais. Linhas sincronizadas do ShipStation ficam somente leitura, exceto o lote e a checagem de QA hold.",
       hintOther: "Use Outro para amostras e envios avulsos. Escolha um canal para XPO, WWEX ou ShipStation.",
+      palletLots: "Lotes por palete",
       need: "{label} e obrigatorio.",
       numReq: "{label} precisa de um numero maior que 0.",
       proBol: "{lane} nao pode ser marcado Enviado sem PRO e BOL.",
@@ -225,6 +229,7 @@
     detectedMode: "",
     pending: null,
     dirty: false,
+    palletKeep: null,
     syncLock: false,
     holdHit: null,
     holds: [],
@@ -303,6 +308,26 @@
   }
   function stripLane(notes) {
     return String(notes || "").replace(/\[\[LANE:[\s\S]*?\]\]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  function parsePallets(notes) {
+    var m = PALLETS_RE.exec(notes || "");
+    if (!m) return null;
+    try {
+      var parsed = JSON.parse(m[1]);
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed && Array.isArray(parsed.lines)) return parsed.lines;
+      return null;
+    } catch (e) { return null; }
+  }
+  function stripPallets(notes) {
+    return String(notes || "").replace(/\[\[PALLETS:[\s\S]*?\]\]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  function withPallets(notes, lines) {
+    var base = stripPallets(notes);
+    if (!lines || !lines.length) return base;
+    // Object wrapper so the tag ends with }]] and does not eat the array bracket.
+    var blob = "[[PALLETS:" + JSON.stringify({ lines: lines }) + "]]";
+    return base ? (base + "\n" + blob) : blob;
   }
   function withLane(notes, obj) {
     var base = stripLane(notes);
@@ -459,6 +484,7 @@
       status: "held"
     };
     if (isUuid(input.shipping_log_id)) row.shipping_log_id = input.shipping_log_id;
+    if (input.location) row.location = trim(input.location);
     return row;
   }
   function csvCell(v) {
@@ -717,6 +743,7 @@
         fieldHtml("shlane-seal", "seal_number") +
         fieldHtml("shlane-pickup", "pickup_date", "date") +
       "</div>" +
+      '<div id="shlane-pallets" hidden></div>' +
       '<div id="shlane-hold" class="shlane-hold" hidden></div>' +
       '<p id="shlane-links"></p>' +
       '<div id="shlane-place" hidden>' +
@@ -761,6 +788,12 @@
     spec.show.forEach(function (k) { show[k] = 1; });
     var req = {};
     if (!state.syncLock) spec.required.forEach(function (k) { req[k] = 1; });
+    var editing = editingRow();
+    if (editing && String(editing.ship_type || "").toLowerCase() === "retail" && !isSync(editing)) {
+      show.po_num = 1;
+      show.bol_number = 1;
+      show.pallet_count = 1;
+    }
     ["po_num", "bol_number", "pallet_count", "carton_count", "weight_lb", "freight_class", "seal_number", "pickup_date"].forEach(function (k) {
       var wrap = doc.querySelector('[data-lane-field="' + k + '"]');
       if (wrap) wrap.hidden = !show[k];
@@ -802,6 +835,21 @@
     var lot = $("shl-lot");
     if (lot) lot.disabled = false;
   }
+  function paintPallets(row) {
+    var el = $("shlane-pallets");
+    if (!el) return;
+    var lines = (!row || isSync(row)) ? null : (state.palletKeep || parsePallets(row.notes));
+    if (!lines || !lines.length) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    el.hidden = false;
+    el.innerHTML = '<p class="hint"><b>' + esc(tx("palletLots")) + "</b></p>" +
+      lines.map(function (l) {
+        return "<div>" + esc(l.flavor || "") + " · " + esc(l.lot || "") + " · " + esc(l.best_by || "") + " · " + esc(l.cases == null ? "" : l.cases) + "</div>";
+      }).join("");
+  }
   function prefill(row) {
     var src = merged(row || {});
     var lane = (row && (laneOf(row) || "other")) || "other";
@@ -818,6 +866,7 @@
     var who = $("shlane-heldby");
     if (who && !who.value) who.value = val("op") || "Troy";
     lockSync(row && isSync(row));
+    paintPallets(row);
     applyLane();
     paintHold(findHold(val("shl-lot"), state.holds, receivingRows(), row && row.id));
   }
@@ -1035,6 +1084,7 @@
     }
     var notes = val("shl-notes");
     if (state.columns) notes = stripLane(notes);
+    if (row && !isSync(row) && state.palletKeep) notes = withPallets(notes, state.palletKeep);
     if (hit && (form.status === "Shipped" || form.status === "Delivered") && !syncAlready) {
       notes = withAnyway(notes, val("shlane-why"));
     }
@@ -1174,11 +1224,19 @@
       root.UI.shlEdit = function (id) {
         state.editId = id;
         state.dirty = false;
-        return origEdit.call(root.UI, id);
+        var row = findShip(id);
+        state.palletKeep = (row && !isSync(row)) ? parsePallets(row.notes) : null;
+        var ret = origEdit.call(root.UI, id);
+        if (state.palletKeep) {
+          var notes = $("shl-notes");
+          if (notes) notes.value = stripPallets(notes.value);
+        }
+        return ret;
       };
       root.UI.shlEditCancel = function () {
         state.editId = null;
         state.dirty = false;
+        state.palletKeep = null;
         return origCancel.call(root.UI);
       };
       root.UI.__shlaneSave = true;
@@ -1236,6 +1294,9 @@
     normLot: normLot,
     parseLane: parseLane,
     stripLane: stripLane,
+    parsePallets: parsePallets,
+    stripPallets: stripPallets,
+    withPallets: withPallets,
     withLane: withLane,
     withAnyway: withAnyway,
     hasAnyway: hasAnyway,

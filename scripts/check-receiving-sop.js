@@ -17,7 +17,7 @@ var html = read("index.html");
 var sw = read("service-worker.js");
 
 eq(sw.indexOf('const CACHE = "smackin-inv-v319"') >= 0, "cache bump");
-eq(html.indexOf("receiving-sop.js?b=10") >= 0, "sop cache bust");
+eq(html.indexOf("receiving-sop.js?b=11") >= 0, "sop cache bust");
 eq(html.indexOf("services.js?b=4") >= 0, "services cache bust");
 eq(html.indexOf("raw-coa.js?b=9") >= 0, "coa script kept");
 eq(html.indexOf("coa-docs.js?b=2") >= 0, "coa file script");

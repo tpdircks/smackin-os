@@ -1217,7 +1217,7 @@
       if (prefs.sortKey === c) th = th.replace("</th>", ' <span class="sortar">' + (prefs.sortDir > 0 ? "&#9650;" : "&#9660;") + "</span></th>");
       return th.replace("<th", '<th onclick="UI.sort(\'' + c + '\')" style="cursor:pointer"');
     }).join("");
-    const rows = its.map(i => '<tr data-txt="' + esc(((i.name || "") + " " + (i.code || "") + " " + (CATLBL[i.category] || i.category || "")).toLowerCase().replace(/"/g, "")) + '">' + cols.map(c => COL_DEF[c].td(i)).join("") + '</tr>').join("");
+    const rows = its.map(i => '<tr data-item="' + esc(i.id) + '" data-code="' + esc(i.code || "") + '" data-txt="' + esc(((i.name || "") + " " + (i.code || "") + " " + (CATLBL[i.category] || i.category || "")).toLowerCase().replace(/"/g, "")) + '">' + cols.map(c => COL_DEF[c].td(i)).join("") + '</tr>').join("");
     const cbar = CATS.map(c => '<button class="' + (c === catFilter ? "active" : "") + '" onclick="UI.cat(\'' + c + '\')">' + (CATLBL[c] || c) + "</button>").join("");
     return dataHealthCard() + '<div class="card" data-slot="floor"><h2>' + L("dash") + '</h2><p class="hint">' + L("dashHint") + '</p>' +
       '<div class="kpis"><div class="kpi"><div class="n">' + DB.items().length + '</div><div class="l">' + L("totalItems") + '</div></div>' +
