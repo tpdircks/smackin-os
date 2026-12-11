@@ -20,7 +20,11 @@
       product: "Product", status: "Status", confirm: "Confirm",
       confirmN: "Confirm {n} lots", yes: "Yes, set {n} to Available",
       confirmed: "Confirmed {n}.", none: "Select at least one lot.",
-      empty: "Nothing in this list.", loading: "Loading…", cloud: "Not connected. Nothing was saved."
+      empty: "Nothing in this list.", loading: "Loading…", cloud: "Not connected. Nothing was saved.",
+      coa: "COA to release", date: "Date", supplier: "Supplier", coaFile: "COA",
+      coaHint: "Quality (Monica Smith, Brittney Christensen). Received lots with a COA and no release. Type your name, tap Release, then tap again to confirm. Using the stock is not blocked.",
+      coaGo: "Release", coaYes: "Yes, release", coaDone: "Released.",
+      unreleased: "not released"
     },
     es: {
       nav: "Listas de trabajo", put: "Acomodo de RECEIVING", exp: "Sin consumir antes", sea: "Lotes de sazon",
@@ -35,7 +39,11 @@
       product: "Producto", status: "Estado", confirm: "Confirmar",
       confirmN: "Confirmar {n} lotes", yes: "Si, poner {n} en Disponible",
       confirmed: "Confirmados {n}.", none: "Seleccione al menos un lote.",
-      empty: "Nada en esta lista.", loading: "Cargando…", cloud: "Sin conexion. No se guardo nada."
+      empty: "Nada en esta lista.", loading: "Cargando…", cloud: "Sin conexion. No se guardo nada.",
+      coa: "COA por liberar", date: "Fecha", supplier: "Proveedor", coaFile: "COA",
+      coaHint: "Calidad (Monica Smith, Brittney Christensen). Lotes recibidos con COA y sin liberar. Escriba su nombre, toque Liberar y toque otra vez para confirmar. El uso del stock no se bloquea.",
+      coaGo: "Liberar", coaYes: "Si, liberar", coaDone: "Liberado.",
+      unreleased: "sin liberar"
     },
     pt: {
       nav: "Listas de trabalho", put: "Guardar RECEIVING", exp: "Sem validade", sea: "Lotes de tempero",
@@ -50,10 +58,141 @@
       product: "Produto", status: "Status", confirm: "Confirmar",
       confirmN: "Confirmar {n} lotes", yes: "Sim, por {n} como Disponivel",
       confirmed: "Confirmados {n}.", none: "Selecione pelo menos um lote.",
-      empty: "Nada nesta lista.", loading: "Carregando…", cloud: "Sem conexao. Nada foi salvo."
+      empty: "Nada nesta lista.", loading: "Carregando…", cloud: "Sem conexao. Nada foi salvo.",
+      coa: "COA a liberar", date: "Data", supplier: "Fornecedor", coaFile: "COA",
+      coaHint: "Qualidade (Monica Smith, Brittney Christensen). Lotes recebidos com COA e sem liberacao. Digite seu nome, toque Liberar e toque de novo para confirmar. O uso do estoque nao e bloqueado.",
+      coaGo: "Liberar", coaYes: "Sim, liberar", coaDone: "Liberado.",
+      unreleased: "sem liberar"
     }
   };
-  var state = { active: false, tab: "put", name: "", expAll: false, sea: [], armed: false, classes: null };
+  var state = { active: false, tab: "put", name: "", expAll: false, sea: [], armed: false, classes: null, coa: [], coaDocs: [], coaArmed: "" };
+  function normLot(lot) {
+    return String(lot == null ? "" : lot).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  }
+  function normAnswer(v) {
+    var s = String(v == null ? "" : v).trim().toLowerCase().replace(/[^a-z]/g, "");
+    if (s === "y" || s === "yes") return "yes";
+    if (s === "n" || s === "no") return "no";
+    if (s === "na" || s === "notapplicable") return "na";
+    return "";
+  }
+  function itemIdsFor(itemId, items) {
+    var ids = {};
+    if (itemId) ids[String(itemId)] = 1;
+    (items || []).forEach(function (it) {
+      if (!it) return;
+      if (String(it.id) === String(itemId) || String(it.code) === String(itemId)) {
+        if (it.id) ids[String(it.id)] = 1;
+        if (it.code) ids[String(it.code)] = 1;
+      }
+    });
+    return ids;
+  }
+  function hasCoa(row, docs) {
+    if (!row) return false;
+    if (normAnswer(row.coa_received) === "yes") return true;
+    var id = String(row.id || "");
+    var lot = normLot(row.lot);
+    var item = String(row.item_id || "");
+    var i;
+    for (i = 0; i < (docs || []).length; i++) {
+      var d = docs[i];
+      if (!d) continue;
+      if (id && String(d.receiving_log_id || "") === id) return true;
+      if (!lot || normLot(d.lot) !== lot) continue;
+      if (item && d.item_id && String(d.item_id) !== item) continue;
+      return true;
+    }
+    return false;
+  }
+  function coaReleaseRows(recv, docs) {
+    var seen = {};
+    (recv || []).forEach(function (r) {
+      if (!r || r.coa_released_at) return;
+      if (!hasCoa(r, docs)) return;
+      var lot = normLot(r.lot);
+      if (!lot) return;
+      var key = String(r.item_id || "") + "|" + lot;
+      var prev = seen[key];
+      if (!prev || String(r.recv_date || "") >= String(prev.recv_date || "")) seen[key] = r;
+    });
+    return Object.keys(seen).map(function (k) { return seen[k]; }).sort(function (a, b) {
+      var byDate = String(a.recv_date || "").localeCompare(String(b.recv_date || ""));
+      if (byDate) return byDate;
+      return String(a.contents || a.item_id || "").localeCompare(String(b.contents || b.item_id || ""));
+    });
+  }
+  function coaFileNames(row, docs) {
+    var id = String(row && row.id || "");
+    var lot = normLot(row && row.lot);
+    var item = String(row && row.item_id || "");
+    var names = [];
+    (docs || []).forEach(function (d) {
+      if (!d) return;
+      var byId = !!(id && String(d.receiving_log_id || "") === id);
+      var byLot = !!(lot && normLot(d.lot) === lot && (!item || !d.item_id || String(d.item_id) === item));
+      if (!byId && !byLot) return;
+      var name = d.file_name || "COA";
+      if (names.indexOf(name) < 0) names.push(name);
+    });
+    return names;
+  }
+  function copyReleaseToStock(stock, itemId, lot, by, at, items) {
+    var ids = itemIdsFor(itemId, items);
+    var key = normLot(lot);
+    var n = 0;
+    (stock || []).forEach(function (r) {
+      if (!r || !ids[String(r.item_id || "")]) return;
+      if (normLot(r.lot) !== key) return;
+      r.coa_released_by = by;
+      r.coa_released_at = at;
+      n++;
+    });
+    return n;
+  }
+  function releaseKeys(rows, items) {
+    var keys = {};
+    (rows || []).forEach(function (row) {
+      if (!row) return;
+      var ids = itemIdsFor(row.item_id, items);
+      Object.keys(ids).forEach(function (id) { keys[id + "|" + normLot(row.lot)] = 1; });
+    });
+    return keys;
+  }
+  function stockLacksRelease(row, keys) {
+    if (!row || row.coa_released_at) return false;
+    if (!(Number(row.qty) > 0)) return false;
+    if (normAnswer(row.coa_received) === "yes") return true;
+    return !!(keys && keys[String(row.item_id || "") + "|" + normLot(row.lot)]);
+  }
+  function usageAllowed() { return true; }
+  async function commitCoaRelease(opts) {
+    opts = opts || {};
+    var name = String(opts.name || "").trim().slice(0, 80);
+    if (!name) return { ok: false, reason: "name" };
+    if (!opts.confirm) return { ok: false, reason: "confirm" };
+    var row = opts.row;
+    if (!row) return { ok: false, reason: "row" };
+    if (typeof opts.releaseRawCoa !== "function") return { ok: false, reason: "release" };
+    var at = opts.at || new Date().toISOString();
+    var res;
+    try {
+      res = await opts.releaseRawCoa({
+        itemId: row.item_id,
+        lot: row.lot,
+        recvId: row.id || "",
+        by: name,
+        at: at,
+        note: opts.note || "",
+        quiet: true
+      });
+    } catch (e) {
+      return { ok: false, reason: "save", msg: String(e && e.message || e) };
+    }
+    if (!res || res.ok === false) return { ok: false, reason: "save", msg: (res && res.msg) || "" };
+    var copied = copyReleaseToStock(opts.stock || [], row.item_id, row.lot, name, at, opts.items);
+    return { ok: true, by: name, at: at, copied: copied, blocksUse: false };
+  }
   function lang() {
     if (!doc) return "en";
     var es = doc.getElementById("lang-es");
@@ -189,13 +328,14 @@
       "#wl-root .wl-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}",
       "#wl-root .wl-tabs button,#wl-root button.primary,#wl-root button.ghost{min-height:48px;font-size:16px}",
       "#wl-root input,#wl-root select{min-height:44px;font-size:16px}",
-      "#wl-root .wl-tabs button.on{background:#1F3864;color:#fff}"
+      "#wl-root .wl-tabs button.on{background:#1F3864;color:#fff}",
+      ".wl-unrel{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;background:#fff7ed;color:#9a3412;font-size:11px;font-weight:800;vertical-align:middle}"
     ].join("");
     doc.head.appendChild(s);
   }
   function tabs() {
     return '<div class="wl-tabs">' +
-      [["put", "put"], ["exp", "exp"], ["sea", "sea"]].map(function (p) {
+      [["put", "put"], ["exp", "exp"], ["sea", "sea"], ["coa", "coa"]].map(function (p) {
         return '<button type="button" data-wl-tab="' + p[0] + '"' + (state.tab === p[0] ? ' class="on"' : "") + ">" + esc(tx(p[1])) + "</button>";
       }).join("") + "</div>";
   }
@@ -235,8 +375,18 @@
       '<p><button type="button" class="primary" id="wl-sea-go"' + (n ? "" : " disabled") + ">" + esc(label) + "</button></p>" +
       '<div class="tblwrap"><table><thead><tr><th></th><th>' + esc(tx("product")) + "</th><th>" + esc(tx("lot")) + "</th><th>" + esc(tx("status")) + "</th></tr></thead><tbody>" + body + "</tbody></table></div>";
   }
+  function coaHtml() {
+    var rows = state.coa || [];
+    var body = rows.length ? rows.map(function (r, i) {
+      var names = coaFileNames(r, state.coaDocs);
+      var armed = state.coaArmed === String(r.id);
+      return "<tr><td>" + esc(String(r.recv_date || "").slice(0, 10)) + "</td><td>" + esc(r.supplier || "") + "</td><td><b>" + esc(r.contents || r.item_id || "") + '</b><div class="muted sm">' + esc(r.item_id || "") + "</div></td><td>" + esc(r.lot || "") + "</td><td>" + esc(names.join(", ")) + '</td><td><button type="button" class="primary sm" data-wl-coa="' + i + '">' + esc(armed ? tx("coaYes") : tx("coaGo")) + "</button></td></tr>";
+    }).join("") : '<tr><td colspan="6" class="muted">' + esc(tx("empty")) + "</td></tr>";
+    return '<p class="hint">' + esc(tx("coaHint")) + "</p>" + nameField() +
+      '<div class="tblwrap"><table><thead><tr><th>' + esc(tx("date")) + "</th><th>" + esc(tx("supplier")) + "</th><th>" + esc(tx("item")) + "</th><th>" + esc(tx("lot")) + "</th><th>" + esc(tx("coaFile")) + "</th><th></th></tr></thead><tbody>" + body + "</tbody></table></div>";
+  }
   function view() {
-    var body = state.tab === "exp" ? expHtml() : state.tab === "sea" ? seaHtml() : putHtml();
+    var body = state.tab === "exp" ? expHtml() : state.tab === "sea" ? seaHtml() : state.tab === "coa" ? coaHtml() : putHtml();
     return '<div class="card" id="wl-root"><h2>' + esc(tx("nav")) + "</h2>" + tabs() + body + "</div>";
   }
   function render() {
@@ -255,8 +405,23 @@
     try { var nav = $("nav"), bd = $("navBackdrop"); if (nav) nav.classList.remove("open"); if (bd) bd.classList.remove("show"); } catch (e) {}
     loadClasses().then(function () {
       if (state.tab === "sea") return loadSea();
+      if (state.tab === "coa") return loadCoa();
     }).then(function () { if (state.active) render(); });
     render();
+  }
+  function loadCoa() {
+    var recv = [];
+    try { recv = (root.DB && root.DB.receivingLog) ? root.DB.receivingLog() : []; } catch (e) { recv = []; }
+    var c = client();
+    var docsP = !c ? Promise.resolve([]) : c.from("coa_docs").select("id,lot,item_id,receiving_log_id,file_name").limit(2000).then(function (r) {
+      if (r && r.error) return [];
+      return (r && r.data) || [];
+    }).catch(function () { return []; });
+    return docsP.then(function (docs) {
+      state.coaDocs = docs || [];
+      state.coa = coaReleaseRows(recv, state.coaDocs);
+      state.coaArmed = "";
+    });
   }
   function loadSea() {
     var c = client();
@@ -345,6 +510,107 @@
     await loadSea();
     if (state.active) render();
   }
+  async function releaseCoa(index) {
+    if (!root.DB || root.DB.mode !== "cloud" || typeof root.DB.releaseRawCoa !== "function") return toast(tx("cloud"));
+    var name = ($("wl-name") && $("wl-name").value || state.name || "").trim();
+    state.name = name;
+    var row = (state.coa || [])[index];
+    if (!row) return;
+    if (!name) return toast(tx("needName"));
+    if (state.coaArmed !== String(row.id)) {
+      state.coaArmed = String(row.id);
+      render();
+      return;
+    }
+    var at = new Date().toISOString();
+    var res = await commitCoaRelease({
+      name: name,
+      confirm: true,
+      row: row,
+      at: at,
+      note: "",
+      stock: root.DB.stock ? root.DB.stock() : [],
+      items: root.DB.items ? root.DB.items() : [],
+      releaseRawCoa: function (opts) { return root.DB.releaseRawCoa(opts); }
+    });
+    if (!res || res.ok === false) {
+      state.coaArmed = "";
+      return toast((res && res.msg) || tx("notSaved"));
+    }
+    state.coaArmed = "";
+    toast(tx("coaDone"));
+    await loadCoa();
+    if (state.active) render();
+    paintReleaseBadges();
+  }
+  function paintReleaseBadges() {
+    if (!doc || !doc.querySelectorAll || !doc.createElement) return;
+    var stock = [];
+    var items = [];
+    try {
+      stock = (root.DB && root.DB.stock) ? root.DB.stock() : [];
+      items = (root.DB && root.DB.items) ? root.DB.items() : [];
+    } catch (e2) { return; }
+    var keys = releaseKeys(state.coa, items);
+    function mark(el) {
+      if (!el || (el.querySelector && el.querySelector(".wl-unrel"))) return;
+      var b = doc.createElement("span");
+      b.className = "wl-unrel";
+      b.textContent = tx("unreleased");
+      el.appendChild(b);
+    }
+    function clear(el) {
+      if (!el || !el.querySelector) return;
+      var old = el.querySelector(".wl-unrel");
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+    }
+    styleOnce();
+    var card = doc.querySelector(".locsel");
+    if (card) {
+      var h = card.querySelector("h2");
+      var parts = String((h && h.textContent) || "").trim().split(/\s+/);
+      var code = parts.length ? parts[parts.length - 1] : "";
+      var locRows = stock.filter(function (r) {
+        return r && r.location === code && String(r.item_id) !== "DEADSTOCK" && Number(r.qty) > 0;
+      });
+      var trs = card.querySelectorAll("table tbody tr");
+      if (trs.length === locRows.length) {
+        for (var i = 0; i < trs.length; i++) {
+          var cell = trs[i].cells && trs[i].cells[0];
+          if (!cell) continue;
+          if (stockLacksRelease(locRows[i], keys)) mark(cell);
+          else clear(cell);
+        }
+      }
+    }
+    var ivx = doc.querySelectorAll(".ivx-row");
+    for (var j = 0; j < ivx.length; j++) {
+      var btn = ivx[j].querySelector("[data-id]");
+      var id = btn ? btn.getAttribute("data-id") : "";
+      var ids = itemIdsFor(id, items);
+      var lacks = stock.some(function (r) {
+        return r && ids[String(r.item_id || "")] && stockLacksRelease(r, keys);
+      });
+      var codeEl = ivx[j].querySelector(".ivx-code");
+      if (lacks) mark(codeEl); else clear(codeEl);
+    }
+    var body = doc.getElementById("dashBody");
+    if (body) {
+      var drows = body.querySelectorAll("tr");
+      for (var k = 0; k < drows.length; k++) {
+        var tr = drows[k];
+        var iid = tr.getAttribute("data-item") || "";
+        var icode = tr.getAttribute("data-code") || "";
+        var idset = itemIdsFor(iid, items);
+        if (icode) idset[icode] = 1;
+        var hit = stock.some(function (r) {
+          return r && idset[String(r.item_id || "")] && stockLacksRelease(r, keys);
+        });
+        var nameEl = tr.querySelector("b");
+        if (hit) mark(nameEl); else clear(nameEl);
+      }
+    }
+  }
   function injectNav() {
     var nav = $("nav");
     if (!nav || $("wl-nav")) return;
@@ -388,8 +654,9 @@
         if (tab) {
           state.tab = tab;
           state.armed = false;
-          var next = tab === "sea" ? loadSea() : Promise.resolve();
-          next.then(function () { if (state.active) render(); });
+          state.coaArmed = "";
+          var next = tab === "sea" ? loadSea() : tab === "coa" ? loadCoa() : Promise.resolve();
+          next.then(function () { if (state.active) render(); paintReleaseBadges(); });
           return;
         }
         if (t.id === "wl-exp-all") { state.expAll = !state.expAll; render(); return; }
@@ -397,7 +664,9 @@
         var move = t.getAttribute && t.getAttribute("data-wl-move");
         if (move != null) { Promise.resolve(doMove(Number(move))).catch(function () { toast(tx("nothing")); }); return; }
         var exp = t.getAttribute && t.getAttribute("data-wl-exp-save");
-        if (exp != null) { Promise.resolve(saveExp(Number(exp))).catch(function () { toast(tx("notSaved")); }); }
+        if (exp != null) { Promise.resolve(saveExp(Number(exp))).catch(function () { toast(tx("notSaved")); }); return; }
+        var coa = t.getAttribute && t.getAttribute("data-wl-coa");
+        if (coa != null) { Promise.resolve(releaseCoa(Number(coa))).catch(function (err) { toast(String(err && err.message || err)); }); }
       });
       doc.addEventListener("change", function (e) {
         var t = e.target;
@@ -413,12 +682,31 @@
       });
     }
     try {
-      var mo = new MutationObserver(function () { injectNav(); });
+      var mo = new MutationObserver(function () { injectNav(); paintReleaseBadges(); });
       mo.observe(doc.documentElement, { childList: true, subtree: true });
     } catch (e) {}
+    var lastRecv = -1;
+    function watchCoa() {
+      if (!root.DB || typeof root.DB.onChange !== "function" || state.coaWatch) return;
+      state.coaWatch = true;
+      root.DB.onChange(function () {
+        if (state.coaArmed) return;
+        var n = 0;
+        try { n = (root.DB.receivingLog && root.DB.receivingLog().length) || 0; } catch (e2) { n = 0; }
+        if (n === lastRecv && (state.coa || []).length) return;
+        lastRecv = n;
+        loadCoa().then(function () { paintReleaseBadges(); });
+      });
+    }
+    watchCoa();
     injectNav();
+    paintReleaseBadges();
   }
-  root.WORKLISTS = { open: open, receivingRows: receivingRows, missingRows: missingRows, moveIsSafe: moveIsSafe, zones: zones };
+  root.WORKLISTS = {
+    open: open, receivingRows: receivingRows, missingRows: missingRows, moveIsSafe: moveIsSafe, zones: zones,
+    coaReleaseRows: coaReleaseRows, copyReleaseToStock: copyReleaseToStock, commitCoaRelease: commitCoaRelease,
+    stockLacksRelease: stockLacksRelease, releaseKeys: releaseKeys, hasCoa: hasCoa, usageAllowed: usageAllowed
+  };
   if (doc) {
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", boot);
     else boot();

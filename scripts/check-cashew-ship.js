@@ -63,10 +63,10 @@ eq(CS.afterCutoff("2026-12-10") === false && CS.afterCutoff("2026-12-11") === tr
 eq(CS.eventFromShipment({ kind: "order", status: "shipped", externalId: "O2", shipDate: "2026-12-11", items: [{ sku: "CA-BB-4OZ-6PK", name: "6 pack", qty: 1 }] }) === null, "the order row is not a second deduction");
 var html = read("index.html");
 var sw = read("service-worker.js");
-eq(html.indexOf('src="cashew-ship.js?b=1"') > 0 && html.indexOf('src="cashew-ship.js?b=1"') < html.indexOf('src="db.js?b=116"'), "cashew-ship loads before db.js");
+eq(html.indexOf('src="cashew-ship.js?b=1"') > 0 && html.indexOf('src="cashew-ship.js?b=1"') < html.indexOf('src="db.js?b=117"'), "cashew-ship loads before db.js");
 eq(html.indexOf('src="inv-lot-plan.js?b=6"') > 0, "lot plan cache bust");
-eq(sw.indexOf('"./cashew-ship.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v353"') >= 0, "service worker caches the module");
-eq(read("build-id.txt").trim() === "smackin-inv-v353", "build id");
+eq(sw.indexOf('"./cashew-ship.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v354"') >= 0, "service worker caches the module");
+eq(read("build-id.txt").trim() === "smackin-inv-v354", "build id");
 eq(read("inv-lot-plan.js").indexOf("var CASHEW_STOCK") < 0, "Nov 6 cashew sheet is gone");
 
 if (failed) {
