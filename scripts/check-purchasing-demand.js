@@ -88,12 +88,12 @@ DB.init().then(function () {
 
   var html = read("index.html");
   var sw = read("service-worker.js");
-  eq(read("build-id.txt").trim() === "smackin-inv-v319", "build id");
-  eq(sw.indexOf('const CACHE = "smackin-inv-v319"') >= 0, "cache bump");
-  eq(html.indexOf('var EMBEDDED = "smackin-inv-v319"') >= 0, "index embedded");
-  eq(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v319"') >= 0, "escape embedded");
-  eq(html.indexOf('src="db.js?b=112"') >= 0, "db cache bust");
-  eq(html.indexOf("sw-escape.js?b=36") >= 0, "escape cache bust");
+  eq(read("build-id.txt").trim() === "smackin-inv-v357", "build id");
+  eq(sw.indexOf('const CACHE = "smackin-inv-v357"') >= 0, "cache bump");
+  eq(html.indexOf('var EMBEDDED = "smackin-inv-v357"') >= 0, "index embedded");
+  eq(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v357"') >= 0, "escape embedded");
+  eq(html.indexOf('src="db.js?b=117"') >= 0, "db cache bust");
+  eq(html.indexOf("sw-escape.js?b=57") >= 0, "escape cache bust");
   eq(read("supabase/functions/sps-sync/index.js").indexOf('Deno.env.get("SPS_FOLDER") || "out"') >= 0, "folder default is out");
 
   if (fail.length) {

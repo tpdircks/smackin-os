@@ -52,6 +52,7 @@
     recipes: { en: "Recipes", es: "Recetas", pt: "Receitas" },
     prodready: { en: "Ready to produce?", es: "Listo para producir?", pt: "Pronto para produzir?" },
     "shs-nav": { en: "Carrier shipments", es: "Envios de transportista", pt: "Envios da transportadora" },
+    "ens-nav": { en: "No-scan labels", es: "Sin escaneo", pt: "Sem escaneamento" },
     prodorders: { en: "Work orders", es: "Ordenes de trabajo", pt: "Ordens de trabalho" },
     reordertracker: { en: "Reorder tracker", es: "Seguimiento de reorden", pt: "Acompanhar reposicao" },
     launch: { en: "New product launches", es: "Lanzamientos", pt: "Lancamentos" },
