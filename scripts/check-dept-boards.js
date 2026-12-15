@@ -16,9 +16,9 @@ var css = read("dept-density.css");
 var html = read("index.html");
 var sw = read("service-worker.js");
 
-eq(sw.indexOf('const CACHE = "smackin-inv-v319"') >= 0, "cache");
+eq(sw.indexOf('const CACHE = "smackin-inv-v357"') >= 0, "cache");
 eq(sw.indexOf("./dept-boards.js") >= 0, "worker caches boards");
-eq(html.indexOf("dept-boards.js?b=1") >= 0, "script");
+eq(html.indexOf("dept-boards.js?b=3") >= 0, "script");
 eq(html.indexOf("dept-density.css?b=2") >= 0, "density css");
 eq(css.indexOf(".dept-board") >= 0 && css.indexOf(".dept-section") >= 0 && css.indexOf(".dept-grid") >= 0 && css.indexOf(".dept-span-full") >= 0, "shared utilities");
 ["purch", "inv", "mixing", "pmac", "ful"].forEach(function (id) {

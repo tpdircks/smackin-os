@@ -95,7 +95,13 @@ eq(DEMAND.isStaleTarget(stale, TODAY) && !DEMAND.isStaleTarget(thisWeek, TODAY) 
 eq(!DEMAND.isStaleTarget(Object.assign({}, stale, { status: "Complete" }), TODAY), "closed lines are not exceptions");
 eq(SPS.isStaleTarget(stale, TODAY) === true && SPS.isStaleTarget(thisWeek, TODAY) === false, "sps-map rule matches demand.js");
 eq(SPS.countsForBuild(stale, TODAY) === false && SPS.countsForBuild(thisWeek, TODAY) === true, "build need leaves out the stale Target PO");
-eq([stale, thisWeek].filter(SPS.countsForBuild).length >= 1, "countsForBuild still works as an array filter callback");
+var filterToday = DEMAND.denverToday();
+var filterParts = filterToday.split("-");
+var filterDue = Number(filterParts[1]) + "/" + Number(filterParts[2]) + "/" + filterParts[0];
+var filterLive = Object.assign({}, thisWeek, { due_date: filterDue, po: "LIVEWEEK" });
+var filterOld = Object.assign({}, stale, { due_date: "01/06/2020", po: "OLDWEEK" });
+var filtered = [filterOld, filterLive].filter(SPS.countsForBuild);
+eq(filtered.length === 1 && filtered[0].po === "LIVEWEEK", "countsForBuild still works as an array filter callback");
 var safety = DEMAND.pastDueSafety([stale, thisWeek, vistarPast], [], { today: TODAY });
 eq(safety.flags.indexOf("Target PO before this week") >= 0 && safety.targetStale.length === 1 && safety.targetStale[0].po === "10002181608" && safety.targetStale[0].bags === 44280, "Data Health flags the stale Target PO");
 eq(safety.close.length === 0, "flagging does not close anything");
@@ -198,8 +204,8 @@ var batch = [
   // ---- static checks ----
   var html = read("index.html");
   eq(html.indexOf('src="sps-map.js?b=13"') > 0 && html.indexOf('src="demand.js?b=13"') > 0 && html.indexOf('src="make-plan.js?b=9"') > 0 && html.indexOf('src="db.js?b=117"') > 0 && html.indexOf('src="cashew-ship.js?b=1"') > 0 && html.indexOf('src="data-health.js?b=21"') > 0 && html.indexOf('src="demand-wos.js?b=3"') > 0, "cache busts");
-  eq(html.indexOf('var EMBEDDED = "smackin-inv-v356"') > 0 && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v356"') >= 0, "EMBEDDED v335");
-  eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v356"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v356", "CACHE and build-id v335");
+  eq(html.indexOf('var EMBEDDED = "smackin-inv-v357"') > 0 && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v357"') >= 0, "EMBEDDED v335");
+  eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v357"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v357", "CACHE and build-id v335");
   eq(read("data-health.js").indexOf("Target PO before this week") > 0, "Data Health shows the Target exception");
   eq(read("supabase/migrations/20261130150000_demand_keep_complete.sql").indexOf("demand_keep_complete") > 0, "DB guard migration is in the repo");
 

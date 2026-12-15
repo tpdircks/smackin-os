@@ -203,6 +203,7 @@
     orderdocs: { go: "orderdocs", icon: "folder", title: { en: "Order Docs", es: "Docs de Orden", pt: "Docs de Pedido" }, blurb: { en: "Paperwork for fulfilled orders: BOL, packing list, pull sheet, invoice.", es: "Papeleo de ordenes cumplidas: BOL, lista de empaque, hoja de picking, factura.", pt: "Papelada de pedidos concluidos: BOL, lista de embalagem, folha de separacao, fatura." } },
     shiplog: { go: "shiplog", icon: "truck", title: { en: "Shipping Log", es: "Registro de Envios", pt: "Registro de Envios" }, blurb: { en: "Log a one-off outbound shipment and its tracking number.", es: "Registre un envio suelto y su numero de rastreo.", pt: "Registre um envio avulso e o numero de rastreio." } },
     shipments: { fn: "shipments", icon: "ship", title: { en: "Shipments", es: "Shipments", pt: "Shipments" }, blurb: { en: "ShipStation shipments the server already synced. This screen only reads them.", es: "Envios de ShipStation que el servidor ya sincronizo. Esta pantalla solo los lee.", pt: "Envios do ShipStation que o servidor ja sincronizou. Esta tela so le." } },
+    noscan: { fn: "noscan", icon: "search", title: { en: "No-scan labels", es: "Sin escaneo", pt: "Sem escaneamento" }, blurb: { en: "E-commerce labels with no carrier scan. Floor status and note only.", es: "Etiquetas e-commerce sin escaneo del transportista. Solo estado y nota de piso.", pt: "Etiquetas e-commerce sem escaneamento. So estado e nota do piso." } },
     desk: { go: "home", icon: "home", title: { en: "Dashboard", es: "Panel", pt: "Painel" }, blurb: { en: "Facility snapshot: stock, orders, and what needs attention.", es: "Resumen de la planta: stock, ordenes y lo que necesita atencion.", pt: "Resumo da planta: estoque, pedidos e o que precisa de atencao." } },
     daily: { go: "daily", icon: "calendar-days", title: { en: "Daily Metrics", es: "Daily Metrics", pt: "Daily Metrics" }, blurb: { en: "Retail cases and e-com labels for this week and this month, plus manufacturing. Mini buckets stay separate.", es: "Cajas retail y etiquetas e-com de esta semana y este mes, mas manufactura. Los mini buckets van aparte.", pt: "Caixas de varejo e etiquetas e-com desta semana e deste mes, mais manufatura. Mini buckets ficam separados." } },
     demand: { go: "demand", icon: "calendar-clock", title: { en: "By Department", es: "Por Departamento", pt: "Por Departamento" }, blurb: { en: "Today's build target by department.", es: "La meta de produccion de hoy por departamento.", pt: "A meta de producao de hoje por departamento." } },
@@ -627,7 +628,7 @@
   tab("inv", NL("Inventory", "Inventario", "Estoque"), "boxes", "dash", "receive adjust count move alerts", "stock: dash dtfg finbags flavinv seed returns | where: locations facility trMove | catalog: skus printlabels analytics");
   tab("ret", NL("Retail", "Retail", "Varejo"), "store", "ordersRetail", "retailprod trShip", "orders: ordersRetail sps | build: prodlog stockbuild");
   tab("ecom", NL("E-commerce", "E-commerce", "E-commerce"), "shopping-cart", "ordersEcom", "ecomprod trUse", "orders: ordersEcom | pack: fulfilldaily skulookup | lots: trElog | plan: ecomdemand | issues: fulfillerr");
-  tab("outb", NL("Outbound", "Salida", "Saida"), "arrow-up-from-line", "outhub", "", "outhub | ship: trShip trailer shiplog shipments | docs: orderdocs");
+  tab("outb", NL("Outbound", "Salida", "Saida"), "arrow-up-from-line", "outhub", "", "outhub | ship: trShip trailer shiplog shipments noscan | docs: orderdocs");
   tab("qa", NL("Quality", "Calidad", "Qualidade"), "shield-check", "qacheck", "trQa quality", "daily: qacheck sqftasks allergenlog | lots: trace trLabels shortdated | program: compliance");
   tab("maintenance", NL("Maintenance", "Mantenimiento", "Manutenção"), "hard-hat", "maintenance", "", "maintenance");
   tab("people", NL("People", "Personal", "Pessoas"), "users", "people", "", "people reference");
@@ -657,7 +658,7 @@
     trElog: NL("E-com lots", "Lotes e-com", "Lotes e-com"), ecomdemand: NL("E-com demand", "Demanda e-com", "Demanda e-com"), ecomprod: NL("Log e-com build", "Registrar e-com", "Registrar e-com"),
     trUse: NL("Lot pull", "Salida de lote", "Saida de lote"),
     outhub: NL("Steps", "Pasos", "Etapas"), trShip: NL("Scan pallets out", "Escanear salida", "Escanear saida"), trailer: NL("Trailer release", "Liberar trailer", "Liberar trailer"),
-    shiplog: NL("Shipping log", "Registro de envios", "Registro de envios"), shipments: NL("Carriers", "Transportistas", "Transportadoras"), orderdocs: NL("Order docs", "Docs de orden", "Docs do pedido"),
+    shiplog: NL("Shipping log", "Registro de envios", "Registro de envios"), shipments: NL("Carriers", "Transportistas", "Transportadoras"), noscan: NL("No-scan labels", "Sin escaneo", "Sem escaneamento"), orderdocs: NL("Order docs", "Docs de orden", "Docs do pedido"),
     qacheck: NL("Checklists", "Listas", "Listas"), sqftasks: NL("SQF tasks", "Tareas SQF", "Tarefas SQF"), allergenlog: NL("Complaints and feedback", "Quejas y comentarios", "Reclamacoes e feedback"), trLabels: NL("Lot labels", "Etiquetas de lote", "Etiquetas de lote"),
     shortdated: NL("Short-dated", "Fecha corta", "Validade curta"), trQa: NL("Hold or release a lot", "Retener o liberar", "Reter ou liberar"), quality: NL("CCP checks", "Controles CCP", "Controles CCP"),
     reference: NL("SOPs and docs", "SOPs y documentos", "SOPs e documentos"), improve: NL("Continuous improvement", "Mejora continua", "Melhoria continua"), acct: NL("Activity log", "Registro de actividad", "Registro de atividade"), health: NL("Data check", "Revision de datos", "Checagem de dados")
@@ -811,7 +812,7 @@
 
   // Menu items that open a module screen: the tool they open.
   var NAV_BTN_TOOL = {
-    "svc-nav": "services", "dh-nav": "health", "sf-nav": "sps", "shs-nav": "shipments", "mfg-hist-nav": "hist",
+    "svc-nav": "services", "dh-nav": "health", "sf-nav": "sps", "shs-nav": "shipments", "ens-nav": "noscan", "mfg-hist-nav": "hist",
     "mfg-up-nav": "upload", "btr-nav": "batchrec", "sqf-nav": "sqftasks", "coa-nav": "coalib", "fa-nav": "fulfillerr",
     "qa-nav": "qacheck", "fgl-nav": "fglots", "obr-nav": "trailer", "awo-nav": "prodorders",
     "trc-nav-use": "trUse", "trc-nav-ship": "trShip", "trc-nav-qa": "trQa", "trc-nav-mix": "trMix", "trc-nav-pmac": "trPmac",
@@ -927,6 +928,7 @@
     if (fn === "up" && window.MFGUPLOAD && typeof MFGUPLOAD.open === "function") { MFGUPLOAD.open(); return; }
     if (fn === "sps" && window.SPSFEED && typeof SPSFEED.open === "function") { SPSFEED.open(); return; }
     if (fn === "shipments" && window.SHIPPING_SYNC && typeof SHIPPING_SYNC.open === "function") { SHIPPING_SYNC.open(); return; }
+    if (fn === "noscan" && window.ECOM_NOSCAN && typeof ECOM_NOSCAN.open === "function") { ECOM_NOSCAN.open(); return; }
     if (fn === "health" && window.DATAHEALTH && typeof DATAHEALTH.open === "function") { DATAHEALTH.open(); return; }
     if (fn === "batchrec" && window.BATCHREC && typeof BATCHREC.open === "function") { BATCHREC.open(); return; }
     if (fn === "sqf" && window.SQFTASKS && typeof SQFTASKS.open === "function") { SQFTASKS.open(); return; }
@@ -2451,6 +2453,7 @@
       else if (entry.kind === "mod" && entry.id === "up" && window.MFGUPLOAD) { MFGUPLOAD.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "sps" && window.SPSFEED) { SPSFEED.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "shipments" && window.SHIPPING_SYNC) { SHIPPING_SYNC.open(); landed = true; }
+      else if (entry.kind === "mod" && entry.id === "noscan" && window.ECOM_NOSCAN) { ECOM_NOSCAN.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "health" && window.DATAHEALTH) { DATAHEALTH.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "svc" && window.SERVICES) { SERVICES.open(); landed = true; }
       else if (entry.kind === "mod" && entry.id === "sqf" && window.SQFTASKS) { SQFTASKS.open(); landed = true; }
@@ -2598,6 +2601,7 @@
     wrapFn(window.MFGUPLOAD, "open", { kind: "mod", id: "up" });
     wrapFn(window.SPSFEED, "open", { kind: "mod", id: "sps" });
     wrapFn(window.SHIPPING_SYNC, "open", { kind: "mod", id: "shipments" });
+    wrapFn(window.ECOM_NOSCAN, "open", { kind: "mod", id: "noscan" });
     wrapFn(window.DATAHEALTH, "open", { kind: "mod", id: "health" });
     wrapFn(window.SERVICES, "open", { kind: "mod", id: "svc" });
     wrapFn(window.SQFTASKS, "open", { kind: "mod", id: "sqf" });
