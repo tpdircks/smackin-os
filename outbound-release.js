@@ -45,7 +45,7 @@
       sqf: "SQF Ed 10: 11.6.5.2 vehicle inspection before loading, 2.4.7.1 product release. One record per shipment. Dry van trailers only.",
       tabNew: "New release", tabLog: "Release log",
       order: "Order / PO", pickOrder: "Pick an open order (fills PO, customer, ship-to, and flavors)", pickNone: "Type it in below",
-      filterOrders: "Search orders", po: "PO #", customer: "Customer", shipTo: "Ship-to", carrier: "Carrier",
+      filterOrders: "Search orders", po: "PO #", customer: "Customer", shipTo: "Ship-to", shipLines: "Press Enter for the next address line.", carrier: "Carrier",
       pro: "PRO / BOL #", bol: "BOL #", pallets: "Pallet count", lane: "Lane",
       laneXpo: "XPO LTL", laneWwex: "WWEX Retail Ground", laneOther: "Other",
       shipLogFail: "Release saved. Shipping log write failed.",
@@ -98,7 +98,7 @@
       sqf: "SQF Ed 10: 11.6.5.2 inspeccion del vehiculo antes de cargar, 2.4.7.1 liberacion de producto. Un registro por envio. Solo trailers secos.",
       tabNew: "Nueva liberacion", tabLog: "Registro",
       order: "Orden / PO", pickOrder: "Elija una orden abierta (llena PO, cliente, destino y sabores)", pickNone: "Escribalo abajo",
-      filterOrders: "Buscar ordenes", po: "PO #", customer: "Cliente", shipTo: "Destino", carrier: "Transportista",
+      filterOrders: "Buscar ordenes", po: "PO #", customer: "Cliente", shipTo: "Destino", shipLines: "Pulse Enter para la siguiente linea.", carrier: "Transportista",
       pro: "PRO / BOL #", bol: "BOL #", pallets: "Cantidad de pallets", lane: "Carril",
       laneXpo: "XPO LTL", laneWwex: "WWEX tierra retail", laneOther: "Otro",
       shipLogFail: "Liberacion guardada. No se escribio el registro de envio.",
@@ -499,6 +499,15 @@
   function inp(field, label, val, extra) {
     return '<div><label>' + esc(label) + '</label><input data-obr-f="' + field + '" autocomplete="off" value="' + esc(val) + '"' + (extra || "") + '></div>';
   }
+  function shipArea(field, label, val) {
+    return '<div style="grid-column:1/-1"><label>' + esc(label) + '</label><textarea data-obr-f="' + field + '" rows="3" autocomplete="off">' + esc(val) + '</textarea><p class="hint">' + esc(T("shipLines")) + "</p></div>";
+  }
+  function flatAddr(v) { return str(v).replace(/[\r\n]+/g, " "); }
+  function shipCell(v) {
+    var api = root.SHIPLINES;
+    if (api && api.html) return api.html(v, esc);
+    return esc(v);
+  }
 
   function ordersList() {
     var dl = [], od = [];
@@ -533,10 +542,10 @@
       '<div class="obr-grid"><div><label>' + esc(T("filterOrders")) + '</label><input id="obr-oq" data-obr-oq="1" autocomplete="off" value="' + esc(state.orderQ) + '"></div>' +
       '<div style="grid-column:span 2"><label>' + esc(T("pickOrder")) + '</label><select id="obr-order" data-obr-order="1"><option value="">' + esc(T("pickNone")) + '</option>' +
       shown.map(function (o) {
-        return '<option value="' + esc(o.key) + '"' + (o.key === c.order_key ? " selected" : "") + '>' + esc(o.customer + " | " + o.po + (o.ship_to ? " | " + o.ship_to : "") + (o.due ? " | due " + o.due : "") + (o.ordered_cases ? " | " + o.ordered_cases + " cs" : "")) + '</option>';
+        return '<option value="' + esc(o.key) + '"' + (o.key === c.order_key ? " selected" : "") + '>' + esc(o.customer + " | " + o.po + (o.ship_to ? " | " + flatAddr(o.ship_to) : "") + (o.due ? " | due " + o.due : "") + (o.ordered_cases ? " | " + o.ordered_cases + " cs" : "")) + '</option>';
       }).join("") + '</select></div></div>' +
       '<div class="obr-grid" style="margin-top:8px">' +
-      inp("po", T("po"), c.po) + inp("customer", T("customer"), c.customer) + inp("ship_to", T("shipTo"), c.ship_to) +
+      inp("po", T("po"), c.po) + inp("customer", T("customer"), c.customer) + shipArea("ship_to", T("shipTo"), c.ship_to) +
       inp("carrier", T("carrier"), c.carrier, ' list="obr-carriers" placeholder="XPO, Estes, SAIA…"') + inp("pro_bol", T("pro"), c.pro_bol) +
       inp("bol_number", T("bol"), c.bol_number) + inp("pallet_count", T("pallets"), c.pallet_count, ' inputmode="numeric"') +
       '<div><label>' + esc(T("lane")) + '</label><select data-obr-f="lane">' +
@@ -634,7 +643,7 @@
     if (!r) return '<div class="card"><p class="muted">' + esc(T("empty")) + '</p><button type="button" class="ghost" data-obr-act="tab" data-tab="log">' + esc(T("back")) + '</button></div>';
     var h = r.header || {};
     var rel = r.result === "RELEASED";
-    var kv = function (k, v) { return '<tr><th style="text-align:left;width:220px">' + esc(k) + '</th><td>' + esc(v) + '</td></tr>'; };
+    var kv = function (k, v, rich) { return '<tr><th style="text-align:left;width:220px">' + esc(k) + '</th><td>' + (rich ? shipCell(v) : esc(v)) + '</td></tr>'; };
     var tc = h.trailer_checks || {}, pcx = h.product_checks || {};
     return '<div class="card"><div class="obr-actions" style="margin-top:0"><button type="button" class="ghost" data-obr-act="tab" data-tab="log">' + esc(T("back")) + '</button>' +
       '<button type="button" class="primary" data-obr-act="pdf" data-id="' + esc(r.id) + '">' + esc(T("pdf")) + '</button>' +
@@ -642,7 +651,7 @@
       '<button type="button" class="ghost" data-obr-act="newfor" data-id="' + esc(r.id) + '">' + esc(T("newFor")) + '</button></div>' +
       '<h2>' + esc(T("title")) + ' <span class="obr-pill ' + (rel ? "rel" : "rej") + '">' + esc(rel ? T("released") : T("rejected")) + '</span></h2>' +
       '<table>' + kv("Record ID", r.id) + kv(T("date"), mtTime(r.reviewed_at || h.released_at)) + kv(T("started"), mtTime(h.started_at)) +
-      kv(T("po"), h.po) + kv(T("customer"), h.customer) + kv(T("shipTo"), h.ship_to) + kv(T("carrier"), h.carrier) + kv(T("pro"), h.pro_bol) +
+      kv(T("po"), h.po) + kv(T("customer"), h.customer) + kv(T("shipTo"), h.ship_to, true) + kv(T("carrier"), h.carrier) + kv(T("pro"), h.pro_bol) +
       kv(T("trailer"), h.trailer) + kv(T("seal"), h.seal) + kv(T("driver"), h.driver) + kv(T("dock"), h.dock_door) + '</table>' +
       '<h2 class="sub2">' + esc(T("sTrailer")) + '</h2><table>' + TRAILER.map(function (k) { var c = tc[k] || {}; return kv(T(k), (c.v === "pass" ? T("pass") : c.v === "fail" ? T("fail") : "-") + (c.note ? " - " + c.note : "")); }).join("") + '</table>' +
       '<h2 class="sub2">' + esc(T("sProduct")) + '</h2><table><thead><tr><th>' + esc(T("flavor")) + '</th><th>' + esc(T("lot")) + '</th><th>' + esc(T("bestBy")) + '</th><th>' + esc(T("cases")) + '</th></tr></thead><tbody>' +
@@ -826,7 +835,12 @@
     gap();
     line("Shipment", true, 11);
     [["PO", h.po], ["Customer", h.customer], ["Ship-to", h.ship_to], ["Carrier", h.carrier], ["PRO / BOL", h.pro_bol], ["Trailer #", h.trailer], ["Seal #", h.seal], ["Driver", h.driver], ["Dock door", h.dock_door], ["Started", mtTime(h.started_at)]]
-      .forEach(function (p) { line(p[0] + ": " + (p[1] || "")); });
+      .forEach(function (p) {
+        var parts = (p[0] === "Ship-to" && root.SHIPLINES && root.SHIPLINES.labeledLines)
+          ? root.SHIPLINES.labeledLines(p[0], p[1] || "")
+          : [p[0] + ": " + (p[1] || "")];
+        parts.forEach(function (part) { line(part); });
+      });
     gap();
     line("Trailer inspection (before loading): " + (h.trailer_result || ""), true, 11);
     TRAILER.forEach(function (k) { var c = (h.trailer_checks || {})[k] || {}; line("[" + (c.v ? c.v.toUpperCase() : " - ") + "] " + E(k) + (c.note ? " - " + c.note : "")); });

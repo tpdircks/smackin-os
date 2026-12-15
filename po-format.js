@@ -67,7 +67,11 @@
     doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(ink[0], ink[1], ink[2]);
     const vend = []; if (s.vendor) vend.push(s.vendor); if (s.vendor_addr) vend.push(s.vendor_addr); if (s.vendor_email) vend.push(s.vendor_email); if (s.vendor_phone) vend.push(s.vendor_phone);
     const vlines = []; (vend.length ? vend : ["-"]).forEach(v => doc.splitTextToSize(String(v), colR - M - 12).forEach(x => vlines.push(x)));
-    const ship = doc.splitTextToSize(s.ship_to || "-", RM - colR);
+    const shipRaw = s.ship_to || "-";
+    const shipApi = (typeof window !== "undefined" && window.SHIPLINES) ? window.SHIPLINES : null;
+    const ship = (shipApi && shipApi.pdfLines)
+      ? shipApi.pdfLines(shipRaw, RM - colR, function (t, w) { return doc.splitTextToSize(t, w); })
+      : doc.splitTextToSize(shipRaw, RM - colR);
     doc.text(vlines, M, y); doc.text(ship, colR, y);
     y += Math.max(vlines.length, ship.length) * 13 + 14; rule(y); y += 16;
     const cItem = M, cDesc = M + 96, cQty = 396, cPrice = 456, cTot = RM;

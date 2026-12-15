@@ -122,7 +122,7 @@
       orderdocs:"Order Docs", odocHint:"Store the paperwork for fulfilled orders (BOL, packing list, pull sheet, labels, invoice) by customer and PO - like SPS. Searchable so CS can pull any order's docs fast.",
       odocDrop:"Choose a file to store  (PDF, Excel, image, Word)", odocCustomer:"Customer", odocPO:"PO / Order #", odocType:"Document type", odocSave:"Store document", odocArchive:"Document archive", odocNone:"No documents stored yet. Add one above.", odocSearchP:"Search customer, PO, doc type...", odocSaved:"Document stored", odocConfirmDel:"Delete this document?", odocNoFile:"Choose a file first",
       shiplog:"Shipping Log", shlHint:"Log every outbound shipment - samples, replacements, one-off customer sends. Pick the carrier and the tracking # becomes a clickable link.",
-      shlDate:"Date", shlType:"Type", shlRecipient:"Recipient", shlAddress:"Address", shlCarrier:"Carrier", shlTracking:"Tracking #", shlReqBy:"Requested by", shlCost:"Cost", shlContents:"What was sent", shlLot:"Lot / batch #", shlStatus:"Status", shlNotes:"Notes", shlSave:"Log shipment", shlArchive:"Shipment log", shlNone:"No shipments logged yet. Add one above.", shlSearchP:"Search recipient, tracking, type...", shlLogged:"Shipment logged", shlConfirmDel:"Delete this shipment entry?",
+      shlDate:"Date", shlType:"Type", shlRecipient:"Recipient", shlAddress:"Address", shlAddressHint:"Press Enter for the next address line.", shlCarrier:"Carrier", shlTracking:"Tracking #", shlReqBy:"Requested by", shlCost:"Cost", shlContents:"What was sent", shlLot:"Lot / batch #", shlStatus:"Status", shlNotes:"Notes", shlSave:"Log shipment", shlArchive:"Shipment log", shlNone:"No shipments logged yet. Add one above.", shlSearchP:"Search recipient, tracking, type...", shlLogged:"Shipment logged", shlConfirmDel:"Delete this shipment entry?",
       recvlog:"Receiving Log", rlHint:"Log every inbound shipment and attach the paperwork (packing slip, BOL, invoice). A receipt saved from Receive opens here already filled in. Finish the trailer and SOP checks once. Pick the carrier and the PRO/tracking number becomes a clickable link.",
       rlDrop:"Attach paperwork  (PDF, Excel, image, Word)", rlDate:"Date", rlSupplier:"Supplier", rlPO:"PO #", rlCarrier:"Carrier", rlTracking:"Tracking / PRO #", rlContents:"What was received", rlLot:"Lot / batch #", rlQtyOrd:"Qty ordered", rlQtyRec:"Qty received", rlShortOver:"Short/Over", rlCondition:"Condition", rlReceivedBy:"Received by", rlNotes:"Notes", rlDoc:"Doc", rlSave:"Log receipt", rlArchive:"Receiving log", rlNone:"No receipts logged yet. Add one above.", rlSearchP:"Search supplier, PO, carrier...", rlLogged:"Receipt logged", rlConfirmDel:"Delete this receiving entry?",
       editRow:"Edit", editingRow:"Editing this entry - change what you need, then Save.", saveChanges:"Save changes", saved:"Saved", rlKeepDoc:"current file kept unless you attach a new one", sortHint:"Click to sort", dlPdf:"Download PDF", dlExcel:"Download Excel",
@@ -140,7 +140,7 @@
       mtWaitingOn:"Waiting on", mtWaitingOnP:"e.g. part on order, vendor quote, approval", mtRequestedBy:"Requested by", mtRequestedByP:"Who's asking",
       mtReopen:"Reopen", mtNoActive:"Nothing active. Add a request above.", mtNoDone:"No completed items yet.", mtSearchP:"Search title, area, assignee...", mtConfirmDel:"Delete this item?",
       mtKpiRequested:"Requested", mtKpiInProgress:"In progress", mtKpiWaiting:"Waiting (blocked)", mtKpiDone:"Done",
-      poCreate:"+ Create PO", nonPoBtn:"Log purchase (no PO)", nonPoTitle:"Log a purchase (no PO)", nonPoHint:"For quick buys that don't need a formal PO - still saved to the archive and tagged No PO.", nonPoDesc:"What was purchased", nonPoAmount:"Amount", nonPoBy:"Purchased by", nonPoTag:"No PO", poExpectedEdit:"Expected / lead time", poEtaSaved:"Expected date updated", poNewTitle:"New Purchase Order", poEditTitle:"Edit Purchase Order", poUpdateBtn:"Save changes", poEditBtn:"Edit", poVendorAddr:"Vendor address", poVendorEmail:"Vendor email", poVendorPhone:"Vendor phone", poShipTo:"Ship to", poPreparedBy:"Prepared by", poAddLine:"+ Add line", poItemNo:"Item #", poDesc:"Description", poQtyL:"Qty", poPriceL:"Price", poLineTot:"Total", poSubtotalL:"Subtotal", poShippingL:"Shipping", poTaxL:"Tax", poOtherL:"Other", poGrandL:"Total", poSaveBtn:"Save PO", poBackList:"Back to list", poSavedMsg:"PO saved", poNeedVendor:"Enter a vendor first",
+      poCreate:"+ Create PO", nonPoBtn:"Log purchase (no PO)", nonPoTitle:"Log a purchase (no PO)", nonPoHint:"For quick buys that don't need a formal PO - still saved to the archive and tagged No PO.", nonPoDesc:"What was purchased", nonPoAmount:"Amount", nonPoBy:"Purchased by", nonPoTag:"No PO", poExpectedEdit:"Expected / lead time", poEtaSaved:"Expected date updated", poNewTitle:"New Purchase Order", poEditTitle:"Edit Purchase Order", poUpdateBtn:"Save changes", poEditBtn:"Edit", poVendorAddr:"Vendor address", poVendorEmail:"Vendor email", poVendorPhone:"Vendor phone", poShipTo:"Ship to", poShipToHint:"Press Enter for the next line (street, then city and ZIP).", poShipToPick:"Use a previous ship-to", poPreparedBy:"Prepared by", poAddLine:"+ Add line", poItemNo:"Item #", poDesc:"Description", poQtyL:"Qty", poPriceL:"Price", poLineTot:"Total", poSubtotalL:"Subtotal", poShippingL:"Shipping", poTaxL:"Tax", poOtherL:"Other", poGrandL:"Total", poSaveBtn:"Save PO", poBackList:"Back to list", poSavedMsg:"PO saved", poNeedVendor:"Enter a vendor first",
       poEmail:"Email PO", poEmailTo:"To", poEmailSubjectL:"Subject", poEmailSubjectTpl:"Purchase Order", poEmailBody:"Message", poEmailSend:"Send email", poEmailCopy:"Copy PO summary",
       poEmailHint:"Use Download PDF to get a printable PO you can attach or print. Server-side sending isn't turned on yet, so Send opens your email app with the summary and auto-downloads the PO PDF - just attach it before sending.",
       poEmailNeedTo:"Enter the vendor's email first", poEmailSending:"Sending...", poEmailOk:"PO emailed", poEmailCopied:"Copied to clipboard",
@@ -279,7 +279,7 @@
       orderdocs:"Docs de Orden", odocHint:"Guarde el papeleo de ordenes cumplidas (BOL, lista de empaque, hoja de picking, etiquetas, factura) por cliente y OC - como SPS. Buscable para que servicio al cliente encuentre los documentos rapido.",
       odocDrop:"Elija un archivo para guardar  (PDF, Excel, imagen, Word)", odocCustomer:"Cliente", odocPO:"OC / # de Orden", odocType:"Tipo de documento", odocSave:"Guardar documento", odocArchive:"Archivo de documentos", odocNone:"Aun no hay documentos. Agregue uno arriba.", odocSearchP:"Buscar cliente, OC, tipo...", odocSaved:"Documento guardado", odocConfirmDel:"Eliminar este documento?", odocNoFile:"Elija un archivo primero",
       shiplog:"Registro de Envios", shlHint:"Registre cada envio saliente - muestras, reemplazos, envios puntuales a clientes. Elija el transportista y el # de rastreo se vuelve un enlace.",
-      shlDate:"Fecha", shlType:"Tipo", shlRecipient:"Destinatario", shlAddress:"Direccion", shlCarrier:"Transportista", shlTracking:"# de Rastreo", shlReqBy:"Solicitado por", shlCost:"Costo", shlContents:"Que se envio", shlLot:"Lote / # de lote", shlStatus:"Estado", shlNotes:"Notas", shlSave:"Registrar envio", shlArchive:"Registro de envios", shlNone:"Aun no hay envios. Agregue uno arriba.", shlSearchP:"Buscar destinatario, rastreo, tipo...", shlLogged:"Envio registrado", shlConfirmDel:"Eliminar este registro de envio?",
+      shlDate:"Fecha", shlType:"Tipo", shlRecipient:"Destinatario", shlAddress:"Direccion", shlAddressHint:"Pulse Enter para la siguiente linea.", shlCarrier:"Transportista", shlTracking:"# de Rastreo", shlReqBy:"Solicitado por", shlCost:"Costo", shlContents:"Que se envio", shlLot:"Lote / # de lote", shlStatus:"Estado", shlNotes:"Notas", shlSave:"Registrar envio", shlArchive:"Registro de envios", shlNone:"Aun no hay envios. Agregue uno arriba.", shlSearchP:"Buscar destinatario, rastreo, tipo...", shlLogged:"Envio registrado", shlConfirmDel:"Eliminar este registro de envio?",
       recvlog:"Registro de Recibo", rlHint:"Registre cada envio entrante y adjunte el papeleo (remito, BOL, factura). Un recibo guardado en Recibir se abre aqui ya lleno. Termine las revisiones del trailer y del SOP una vez. Elija el transportista y el numero PRO/rastreo se vuelve un enlace.",
       rlDrop:"Adjuntar papeleo  (PDF, Excel, imagen, Word)", rlDate:"Fecha", rlSupplier:"Proveedor", rlPO:"# OC", rlCarrier:"Transportista", rlTracking:"# Rastreo / PRO", rlContents:"Que se recibio", rlLot:"Lote / # de lote", rlQtyOrd:"Cant. pedida", rlQtyRec:"Cant. recibida", rlShortOver:"Faltante/Sobrante", rlCondition:"Condicion", rlReceivedBy:"Recibido por", rlNotes:"Notas", rlDoc:"Doc", rlSave:"Registrar recibo", rlArchive:"Registro de recibo", rlNone:"Aun no hay recibos. Agregue uno arriba.", rlSearchP:"Buscar proveedor, OC, transportista...", rlLogged:"Recibo registrado", rlConfirmDel:"Eliminar este registro de recibo?",
       editRow:"Editar", editingRow:"Editando esta entrada - cambie lo necesario y guarde.", saveChanges:"Guardar cambios", saved:"Guardado", rlKeepDoc:"se conserva el archivo actual salvo que adjunte uno nuevo", sortHint:"Clic para ordenar", dlPdf:"Descargar PDF", dlExcel:"Descargar Excel",
@@ -297,7 +297,7 @@
       mtWaitingOn:"Esperando por", mtWaitingOnP:"ej. pieza pedida, cotizacion del proveedor, aprobacion", mtRequestedBy:"Solicitado por", mtRequestedByP:"Quien lo solicita",
       mtReopen:"Reabrir", mtNoActive:"Nada activo. Agregue una solicitud arriba.", mtNoDone:"Aun no hay elementos completados.", mtSearchP:"Buscar titulo, area, asignado...", mtConfirmDel:"Eliminar este elemento?",
       mtKpiRequested:"Solicitados", mtKpiInProgress:"En curso", mtKpiWaiting:"Esperando (bloqueado)", mtKpiDone:"Hechos",
-      poCreate:"+ Crear OC", nonPoBtn:"Registrar compra (sin OC)", nonPoTitle:"Registrar una compra (sin OC)", nonPoHint:"Para compras rapidas que no necesitan una OC formal - igual se guardan en el archivo y se etiquetan Sin OC.", nonPoDesc:"Que se compro", nonPoAmount:"Monto", nonPoBy:"Comprado por", nonPoTag:"Sin OC", poExpectedEdit:"Esperado / tiempo de entrega", poEtaSaved:"Fecha esperada actualizada", poNewTitle:"Nueva Orden de Compra", poEditTitle:"Editar Orden de Compra", poUpdateBtn:"Guardar cambios", poEditBtn:"Editar", poVendorAddr:"Direccion del proveedor", poVendorEmail:"Correo del proveedor", poVendorPhone:"Telefono del proveedor", poShipTo:"Enviar a", poPreparedBy:"Preparado por", poAddLine:"+ Agregar linea", poItemNo:"Articulo #", poDesc:"Descripcion", poQtyL:"Cant", poPriceL:"Precio", poLineTot:"Total", poSubtotalL:"Subtotal", poShippingL:"Envio", poTaxL:"Impuesto", poOtherL:"Otro", poGrandL:"Total", poSaveBtn:"Guardar OC", poBackList:"Volver a la lista", poSavedMsg:"OC guardada", poNeedVendor:"Ingrese un proveedor primero",
+      poCreate:"+ Crear OC", nonPoBtn:"Registrar compra (sin OC)", nonPoTitle:"Registrar una compra (sin OC)", nonPoHint:"Para compras rapidas que no necesitan una OC formal - igual se guardan en el archivo y se etiquetan Sin OC.", nonPoDesc:"Que se compro", nonPoAmount:"Monto", nonPoBy:"Comprado por", nonPoTag:"Sin OC", poExpectedEdit:"Esperado / tiempo de entrega", poEtaSaved:"Fecha esperada actualizada", poNewTitle:"Nueva Orden de Compra", poEditTitle:"Editar Orden de Compra", poUpdateBtn:"Guardar cambios", poEditBtn:"Editar", poVendorAddr:"Direccion del proveedor", poVendorEmail:"Correo del proveedor", poVendorPhone:"Telefono del proveedor", poShipTo:"Enviar a", poShipToHint:"Pulse Enter para la siguiente linea (calle, luego ciudad y ZIP).", poShipToPick:"Usar un destino anterior", poPreparedBy:"Preparado por", poAddLine:"+ Agregar linea", poItemNo:"Articulo #", poDesc:"Descripcion", poQtyL:"Cant", poPriceL:"Precio", poLineTot:"Total", poSubtotalL:"Subtotal", poShippingL:"Envio", poTaxL:"Impuesto", poOtherL:"Otro", poGrandL:"Total", poSaveBtn:"Guardar OC", poBackList:"Volver a la lista", poSavedMsg:"OC guardada", poNeedVendor:"Ingrese un proveedor primero",
       poEmail:"Enviar OC por correo", poEmailTo:"Para", poEmailSubjectL:"Asunto", poEmailSubjectTpl:"Orden de Compra", poEmailBody:"Mensaje", poEmailSend:"Enviar correo", poEmailCopy:"Copiar resumen de OC",
       poEmailHint:"Use Descargar PDF para obtener una OC imprimible que puede adjuntar o imprimir. El envio por servidor aun no esta activo, asi que Enviar abre su correo con el resumen y descarga el PDF de la OC - adjuntelo antes de enviar.",
       poEmailNeedTo:"Ingrese primero el correo del proveedor", poEmailSending:"Enviando...", poEmailOk:"OC enviada por correo", poEmailCopied:"Copiado al portapapeles",
@@ -436,7 +436,7 @@
       orderdocs:"Docs de Pedido", odocHint:"Armazene a papelada de pedidos concluidos (BOL, lista de embalagem, folha de separacao, etiquetas, fatura) por cliente e OC - como o SPS. Pesquisavel para o SAC encontrar os documentos rapido.",
       odocDrop:"Escolha um arquivo para armazenar  (PDF, Excel, imagem, Word)", odocCustomer:"Cliente", odocPO:"OC / No do Pedido", odocType:"Tipo de documento", odocSave:"Armazenar documento", odocArchive:"Arquivo de documentos", odocNone:"Nenhum documento ainda. Adicione um acima.", odocSearchP:"Buscar cliente, OC, tipo...", odocSaved:"Documento armazenado", odocConfirmDel:"Excluir este documento?", odocNoFile:"Escolha um arquivo primeiro",
       shiplog:"Registro de Envios", shlHint:"Registre cada envio de saida - amostras, reposicoes, envios avulsos a clientes. Escolha a transportadora e o no de rastreio vira um link.",
-      shlDate:"Data", shlType:"Tipo", shlRecipient:"Destinatario", shlAddress:"Endereco", shlCarrier:"Transportadora", shlTracking:"No de Rastreio", shlReqBy:"Solicitado por", shlCost:"Custo", shlContents:"O que foi enviado", shlLot:"Lote / no do lote", shlStatus:"Status", shlNotes:"Notas", shlSave:"Registrar envio", shlArchive:"Registro de envios", shlNone:"Nenhum envio ainda. Adicione um acima.", shlSearchP:"Buscar destinatario, rastreio, tipo...", shlLogged:"Envio registrado", shlConfirmDel:"Excluir este registro de envio?",
+      shlDate:"Data", shlType:"Tipo", shlRecipient:"Destinatario", shlAddress:"Endereco", shlAddressHint:"Pressione Enter para a proxima linha.", shlCarrier:"Transportadora", shlTracking:"No de Rastreio", shlReqBy:"Solicitado por", shlCost:"Custo", shlContents:"O que foi enviado", shlLot:"Lote / no do lote", shlStatus:"Status", shlNotes:"Notas", shlSave:"Registrar envio", shlArchive:"Registro de envios", shlNone:"Nenhum envio ainda. Adicione um acima.", shlSearchP:"Buscar destinatario, rastreio, tipo...", shlLogged:"Envio registrado", shlConfirmDel:"Excluir este registro de envio?",
       recvlog:"Registro de Recebimento", rlHint:"Registre cada envio recebido e anexe a papelada (romaneio, BOL, fatura). Um recebimento salvo em Receber abre aqui ja preenchido. Termine as checagens do trailer e do SOP uma vez. Escolha a transportadora e o numero PRO/rastreio vira um link.",
       rlDrop:"Anexar papelada  (PDF, Excel, imagem, Word)", rlDate:"Data", rlSupplier:"Fornecedor", rlPO:"No OC", rlCarrier:"Transportadora", rlTracking:"Rastreio / PRO", rlContents:"O que foi recebido", rlLot:"Lote / no do lote", rlQtyOrd:"Qtd pedida", rlQtyRec:"Qtd recebida", rlShortOver:"Falta/Sobra", rlCondition:"Condicao", rlReceivedBy:"Recebido por", rlNotes:"Notas", rlDoc:"Doc", rlSave:"Registrar recebimento", rlArchive:"Registro de recebimento", rlNone:"Nenhum recebimento ainda. Adicione um acima.", rlSearchP:"Buscar fornecedor, OC, transportadora...", rlLogged:"Recebimento registrado", rlConfirmDel:"Excluir este registro de recebimento?",
       editRow:"Editar", editingRow:"Editando esta entrada - altere o necessario e salve.", saveChanges:"Salvar alteracoes", saved:"Salvo", rlKeepDoc:"o arquivo atual e mantido a menos que anexe um novo", sortHint:"Clique para ordenar", dlPdf:"Baixar PDF", dlExcel:"Baixar Excel",
@@ -454,7 +454,7 @@
       mtWaitingOn:"Aguardando", mtWaitingOnP:"ex. peca em pedido, orcamento do fornecedor, aprovacao", mtRequestedBy:"Solicitado por", mtRequestedByP:"Quem esta solicitando",
       mtReopen:"Reabrir", mtNoActive:"Nada ativo. Adicione uma solicitacao acima.", mtNoDone:"Nenhum item concluido ainda.", mtSearchP:"Buscar titulo, area, responsavel...", mtConfirmDel:"Excluir este item?",
       mtKpiRequested:"Solicitados", mtKpiInProgress:"Em andamento", mtKpiWaiting:"Aguardando (bloqueado)", mtKpiDone:"Concluidos",
-      poCreate:"+ Criar OC", nonPoBtn:"Registrar compra (sem OC)", nonPoTitle:"Registrar uma compra (sem OC)", nonPoHint:"Para compras rapidas que nao precisam de uma OC formal - ainda salvas no arquivo e marcadas Sem OC.", nonPoDesc:"O que foi comprado", nonPoAmount:"Valor", nonPoBy:"Comprado por", nonPoTag:"Sem OC", poExpectedEdit:"Esperado / prazo", poEtaSaved:"Data esperada atualizada", poNewTitle:"Nova Ordem de Compra", poEditTitle:"Editar Ordem de Compra", poUpdateBtn:"Salvar alterações", poEditBtn:"Editar", poVendorAddr:"Endereco do fornecedor", poVendorEmail:"Email do fornecedor", poVendorPhone:"Telefone do fornecedor", poShipTo:"Enviar para", poPreparedBy:"Preparado por", poAddLine:"+ Adicionar linha", poItemNo:"Item #", poDesc:"Descricao", poQtyL:"Qtd", poPriceL:"Preco", poLineTot:"Total", poSubtotalL:"Subtotal", poShippingL:"Frete", poTaxL:"Imposto", poOtherL:"Outro", poGrandL:"Total", poSaveBtn:"Salvar OC", poBackList:"Voltar a lista", poSavedMsg:"OC salva", poNeedVendor:"Insira um fornecedor primeiro",
+      poCreate:"+ Criar OC", nonPoBtn:"Registrar compra (sem OC)", nonPoTitle:"Registrar uma compra (sem OC)", nonPoHint:"Para compras rapidas que nao precisam de uma OC formal - ainda salvas no arquivo e marcadas Sem OC.", nonPoDesc:"O que foi comprado", nonPoAmount:"Valor", nonPoBy:"Comprado por", nonPoTag:"Sem OC", poExpectedEdit:"Esperado / prazo", poEtaSaved:"Data esperada atualizada", poNewTitle:"Nova Ordem de Compra", poEditTitle:"Editar Ordem de Compra", poUpdateBtn:"Salvar alterações", poEditBtn:"Editar", poVendorAddr:"Endereco do fornecedor", poVendorEmail:"Email do fornecedor", poVendorPhone:"Telefone do fornecedor", poShipTo:"Enviar para", poShipToHint:"Pressione Enter para a proxima linha (rua, depois cidade e CEP).", poShipToPick:"Usar um destino anterior", poPreparedBy:"Preparado por", poAddLine:"+ Adicionar linha", poItemNo:"Item #", poDesc:"Descricao", poQtyL:"Qtd", poPriceL:"Preco", poLineTot:"Total", poSubtotalL:"Subtotal", poShippingL:"Frete", poTaxL:"Imposto", poOtherL:"Outro", poGrandL:"Total", poSaveBtn:"Salvar OC", poBackList:"Voltar a lista", poSavedMsg:"OC salva", poNeedVendor:"Insira um fornecedor primeiro",
       poEmail:"Enviar OC por email", poEmailTo:"Para", poEmailSubjectL:"Assunto", poEmailSubjectTpl:"Ordem de Compra", poEmailBody:"Mensagem", poEmailSend:"Enviar email", poEmailCopy:"Copiar resumo da OC",
       poEmailHint:"Use Baixar PDF para obter uma OC impressa que voce pode anexar ou imprimir. O envio pelo servidor ainda nao esta ativo, entao Enviar abre seu email com o resumo e baixa o PDF da OC - anexe-o antes de enviar.",
       poEmailNeedTo:"Insira primeiro o email do fornecedor", poEmailSending:"Enviando...", poEmailOk:"OC enviada por email", poEmailCopied:"Copiado para a area de transferencia",
@@ -843,6 +843,33 @@
   }
   function spoArrow(k) { return spoSort.key === k ? (spoSort.dir > 0 ? " ▲" : " ▼") : ""; }
   function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+  function shipHtml(v) {
+    var api = (typeof window !== "undefined" && window.SHIPLINES) ? window.SHIPLINES : null;
+    if (api && api.html) return api.html(v, esc);
+    return esc(v);
+  }
+  function shipPdfLines(doc, v, width) {
+    var raw = v == null || v === "" ? "-" : String(v);
+    var api = (typeof window !== "undefined" && window.SHIPLINES) ? window.SHIPLINES : null;
+    if (api && api.pdfLines) return api.pdfLines(raw, width, function (t, w) { return doc.splitTextToSize(t, w); });
+    return doc.splitTextToSize(raw, width);
+  }
+  function poShipField(value, ships) {
+    var api = (typeof window !== "undefined" && window.SHIPLINES) ? window.SHIPLINES : null;
+    if (api && api.fieldHtml) {
+      return api.fieldHtml({
+        id: "po-shipto",
+        value: value == null ? "" : String(value),
+        previous: ships || [],
+        label: L("poShipTo"),
+        hint: L("poShipToHint"),
+        pickLabel: L("poShipToPick"),
+        onpick: "UI.poShipPick(this)",
+        esc: esc
+      });
+    }
+    return '<div><label>' + L("poShipTo") + '</label><textarea id="po-shipto" rows="3" autocomplete="off">' + esc(value == null ? "" : String(value)) + '</textarea><p class="hint">' + L("poShipToHint") + '</p></div>';
+  }
   function money(v) { if (v == null || v === "") return ""; const n = parseFloat(String(v).replace(/[$,\s]/g, "")); if (isNaN(n)) return String(v); return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function moneyP(v) { if (v == null || v === "") return ""; const n = parseFloat(String(v).replace(/[$,\s]/g, "")); if (isNaN(n)) return String(v); return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 5 }); }
 
@@ -1894,7 +1921,7 @@
     doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(ink[0], ink[1], ink[2]);
     const vend = []; if (s.vendor) vend.push(s.vendor); if (s.vendor_addr) vend.push(s.vendor_addr); if (s.vendor_email) vend.push(s.vendor_email); if (s.vendor_phone) vend.push(s.vendor_phone);
     const vlines = []; (vend.length ? vend : ["-"]).forEach(v => doc.splitTextToSize(String(v), colR - M - 12).forEach(x => vlines.push(x)));
-    const ship = doc.splitTextToSize(s.ship_to || "-", RM - colR);
+    const ship = shipPdfLines(doc, s.ship_to || "-", RM - colR);
     doc.text(vlines, M, y); doc.text(ship, colR, y);
     y += Math.max(vlines.length, ship.length) * 13 + 14; rule(y); y += 16;
     const cItem = M, cDesc = M + 104, cQty = 396, cPrice = 456, cTot = RM;
@@ -2028,7 +2055,7 @@
       ? POLINES.savedEditorHtml(s)
       : '<table class="potable"><thead><tr><th>' + L("poItemNo") + '</th><th>' + L("poDesc") + '</th><th>Ship date</th><th class="right">' + L("poQtyL") + '</th><th class="right">' + L("poPriceL") + '</th><th class="right">' + L("poLineTot") + '</th></tr></thead><tbody>' + lineRows + '</tbody></table>';
     // info field helper: only render rows that have a value
-    const fld = (label, val) => (val != null && val !== "") ? '<div class="podf"><span class="podl">' + label + '</span><span class="podv">' + esc(val) + '</span></div>' : "";
+    const fld = (label, val) => (val != null && val !== "") ? '<div class="podf"><span class="podl">' + label + '</span><span class="podv">' + shipHtml(val) + '</span></div>' : "";
     const info = fld(L("spoVendor"), s.vendor) + fld(L("spoPO"), s.po_num) + fld(L("spoDate"), s.po_date) +
       fld(L("poVendorAddr"), s.vendor_addr) + fld(L("poVendorEmail"), s.vendor_email) + fld(L("poVendorPhone"), s.vendor_phone) +
       fld(L("poShipTo"), s.ship_to) + fld(L("poPreparedBy"), s.prepared_by) + fld(L("spoUploadedBy"), s.uploaded_by) +
@@ -2128,7 +2155,6 @@
     const flavorNames = Array.from(new Set(catalog.map(i => i.name).concat(histL.map(l => l.desc)).filter(Boolean))).sort();
     const itemCodes = Array.from(new Set(catalog.map(i => i.code).concat(histL.map(l => l.item)).filter(Boolean))).sort();
     const dl = '<datalist id="dl-po-vendor">' + vendors.map(v => '<option value="' + esc(v) + '"></option>').join("") + '</datalist>' +
-      '<datalist id="dl-po-shipto">' + ships.map(v => '<option value="' + esc(v) + '"></option>').join("") + '</datalist>' +
       '<datalist id="dl-po-flavor">' + flavorNames.map(v => '<option value="' + esc(v) + '"></option>').join("") + '</datalist>' +
       '<datalist id="dl-po-item">' + itemCodes.map(v => '<option value="' + esc(v) + '"></option>').join("") + '</datalist>';
     // Edit mode: pre-fill every field from the existing PO so Michelle can correct and re-save.
@@ -2157,7 +2183,7 @@
       '<div class="row"><div><label>' + L("poVendorAddr") + '</label><input id="po-vaddr" autocomplete="off" value="' + av(E.vendor_addr) + '"></div>' +
       '<div><label>' + L("poVendorEmail") + '</label><input id="po-vemail" autocomplete="off" value="' + av(E.vendor_email) + '"></div>' +
       '<div><label>' + L("poVendorPhone") + '</label><input id="po-vphone" autocomplete="off" value="' + av(E.vendor_phone) + '"></div></div>' +
-      '<div><label>' + L("poShipTo") + '</label><input id="po-shipto" list="dl-po-shipto" autocomplete="off" value="' + av(E.ship_to) + '"></div>' +
+      poShipField(E.ship_to, ships) +
       '<h3 class="sub2" style="margin-top:14px">' + L("spoItems") + '</h3>' +
       '<table class="potable"><thead><tr><th>' + L("poItemNo") + '</th><th>' + L("poDesc") + '</th><th>Ship date</th><th>' + L("poQtyL") + '</th><th>Unit</th><th>' + L("poPriceL") + '</th><th class="right">' + L("poLineTot") + '</th><th></th></tr></thead><tbody id="po-lines">' + rows + '</tbody></table>' +
       '<button class="ghost sm" onclick="UI.poAddLine()">' + L("poAddLine") + '</button>' +
@@ -2224,7 +2250,7 @@
       '<div><label>' + L("shlStatus") + '</label><select id="shl-status">' + selOpt(SHIP_STATUSES, ed.status, "Shipped") + '</select></div></div>' +
       '<div class="row"><div><label>' + L("shlRecipient") + '</label><input id="shl-recipient" autocomplete="off" value="' + av(ed.recipient) + '"></div>' +
       '<div><label>' + L("shlReqBy") + '</label><input id="shl-reqby" list="dl-shl-reqby" autocomplete="off" value="' + av(ed.requested_by) + '"></div></div>' +
-      '<div><label>' + L("shlAddress") + '</label><input id="shl-address" autocomplete="off" value="' + av(ed.address) + '"></div>' +
+      '<div><label>' + L("shlAddress") + '</label><textarea id="shl-address" rows="3" autocomplete="off">' + av(ed.address) + '</textarea><p class="hint">' + L("shlAddressHint") + '</p></div>' +
       '<div class="row"><div><label>' + L("shlCarrier") + '</label><select id="shl-carrier">' + selOpt(SHIP_CARRIERS, ed.carrier, "UPS") + '</select></div>' +
       '<div><label>' + L("shlTracking") + '</label><input id="shl-tracking" autocomplete="off" value="' + av(ed.tracking) + '"></div>' +
       '<div><label>' + L("shlCost") + ' <span class="muted">(opt.)</span></label><input id="shl-cost" type="number" min="0" step="0.01" placeholder="0.00" value="' + (editing && Number(ed.cost) ? Number(ed.cost) : "") + '"></div></div>' +
@@ -2254,9 +2280,9 @@
       const trk = s.tracking ? (url ? '<a href="' + url + '" target="_blank" rel="noopener">' + esc(s.tracking) + ' &#8599;</a>' : esc(s.tracking)) : '&mdash;';
       const next = s._fromOrder ? null : { Pending: "Shipped", Shipped: "Delivered" }[s.status];
       const adv = next ? '<button class="ghost sm" onclick="UI.shlStatus(\'' + s.id + '\',\'' + next + '\')">' + next + '</button>' : '';
-      const txt = ((s.ship_date || "") + " " + (s.ship_type || "") + " " + (s.recipient || "") + " " + (s.carrier || "") + " " + (s.tracking || "") + " " + (s.requested_by || "") + " " + (s.contents || "") + " " + (s.lot || "") + " " + (s.address || "") + " " + (s.status || "")).toLowerCase().replace(/"/g, "");
+      const txt = ((s.ship_date || "") + " " + (s.ship_type || "") + " " + (s.recipient || "") + " " + (s.carrier || "") + " " + (s.tracking || "") + " " + (s.requested_by || "") + " " + (s.contents || "") + " " + (s.lot || "") + " " + (s.address || "") + " " + (s.status || "")).toLowerCase().replace(/"/g, "").replace(/[\r\n]+/g, " ");
       return '<tr data-txt="' + txt + '"><td>' + esc((s.ship_date || "").slice(0, 10)) + '</td><td>' + esc(s.ship_type || "") + '</td>' +
-        '<td><b>' + esc(s.recipient || "") + '</b>' + (s.address ? '<div class="muted sm">' + esc(s.address) + '</div>' : '') + '</td>' +
+        '<td><b>' + esc(s.recipient || "") + '</b>' + (s.address ? '<div class="muted sm">' + shipHtml(s.address) + '</div>' : '') + '</td>' +
         '<td>' + esc(s.carrier || "") + '</td><td>' + trk + '</td><td class="muted">' + esc(s.requested_by || "") + '</td>' +
         '<td>' + esc(s.contents || "") + '</td>' +
         '<td>' + esc(s.lot || "") + '</td>' +
@@ -6691,6 +6717,15 @@
       if (!src) return;
       const set = (id, val) => { const el = $(id); if (el && !el.value && val) el.value = val; };
       set("po-vaddr", src.vendor_addr); set("po-vemail", src.vendor_email); set("po-vphone", src.vendor_phone); set("po-shipto", src.ship_to);
+    },
+    poShipPick(sel) {
+      if (!sel || sel.value === "") return;
+      var ships = [];
+      try { ships = JSON.parse(sel.getAttribute("data-ships") || "[]"); } catch (e) { ships = []; }
+      var ta = $("po-shipto");
+      var picked = ships[sel.value];
+      if (ta && picked != null) ta.value = String(picked);
+      sel.value = "";
     },
     // Flavor lookup on a PO line: when a flavor/desc is picked, fill the matching item code
     // (and vice-versa) from the item catalog. Only fills the paired field if it's empty.
