@@ -19,7 +19,7 @@
      Cmd+Shift+R can drop a stale smackin-inv worker even when that worker
      swallows sw-escape.js. Only an older smackin-inv cache is removed. */
   (function () {
-    var EMBEDDED = "smackin-inv-v354";
+    var EMBEDDED = "smackin-inv-v356";
     function ver(id) {
       var m = /smackin-inv-v(\d+)/.exec(String(id || ""));
       return m ? parseInt(m[1], 10) : 0;
@@ -65,7 +65,7 @@
     }).catch(function () {});
   })();
   </script>
-  <script src="sw-escape.js?b=55"></script>
+  <script src="sw-escape.js?b=56"></script>
 </head>
 <body>
   <header>
@@ -119,7 +119,8 @@
   <script src="gusto-roster.js?b=1"></script>
   <script src="order-lanes.js?b=1"></script>
   <script src="shipping-count.js?b=1"></script>
-  <script src="app.js?b=232"></script>
+  <script src="ship-lines.js?b=1"></script>
+  <script src="app.js?b=233"></script>
   <script src="daily-metrics.js?b=4"></script>
   <script src="po-lines.js?b=3"></script>
   <script src="returns-workflow.js?b=7"></script>
@@ -129,7 +130,7 @@
   <script src="receiving-sop.js?b=11"></script>
   <script src="trace-recall.js?b=2"></script>
   <script src="pmac-log.js?b=3"></script>
-  <script src="po-format.js?b=3"></script>
+  <script src="po-format.js?b=4"></script>
   <script src="demand-autoclose.js?b=5"></script>
   <script src="demand-close-cleanup.js?b=3"></script>
   <script src="demand-flavor-remap.js?b=1"></script>
@@ -179,7 +180,7 @@
   <script src="inv-lot-plan.js?b=6"></script>
   <script src="adriana-latest.js?b=3"></script>
   <script src="recv-open-items.js?b=2"></script>
-  <script src="outbound-release.js?b=3"></script>
+  <script src="outbound-release.js?b=4"></script>
   <script src="inout-hubs.js?b=5"></script>
   <script src="home-week.js?b=3"></script>
   <script src="simple-home.js?b=6"></script>
