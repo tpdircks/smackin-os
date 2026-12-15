@@ -625,6 +625,7 @@
     { cat:"Target", name:"Dill Pickle", goal:160, unit:"cases", pallet:32 },
     { cat:"Target", name:"Cheddar Jalapeno", goal:160, unit:"cases", pallet:32 },
     { cat:"Target", name:"Ranch", goal:160, unit:"cases", pallet:32 },
+    { cat:"Target", name:"Cheeseburger", goal:0, unit:"cases", pallet:32 },
     { cat:"Walmart", name:"Cinnamon Churro", goal:165, unit:"boxes", pallet:165, bagsPer:12 },
     { cat:"Walmart", name:"Backyard BBQ", goal:165, unit:"boxes", pallet:165, bagsPer:12 },
     { cat:"Walmart", name:"Garlic Parmesan", goal:165, unit:"boxes", pallet:165, bagsPer:12 },
