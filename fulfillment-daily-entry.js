@@ -1,64 +1,76 @@
 /* ============================================================================
    Smackin' OS — E-Commerce Daily Report entry  (fulfillment-daily-entry.js)
-   Number boxes for the daily fulfillment report Jesus types by hand.
-   Field names and the saved notes use his wording. The notes box stays,
-   and it is optional. Old rows that are not in this shape are left as written.
+   Four things on the phone: labels processed today, pallets, what did not
+   go out, and Lenny's count. Labels on screen follow EN/ES/PT. The notes
+   that Daily Metrics and Recent Days read stay in Jesus's English.
+   Reason codes are stored as codes. Calendar holds are rows; calendar_pending
+   is still filled from those rows. Old days load into this layout.
    New columns are written in a second update. If they are not on the
    database yet, the notes still save and the screen does not error.
-   A pending row with a batch # copies the reason onto open ecom_noscan_labels
-   for that batch. Signed-in users only. No timers.
+   A pending row with a batch # copies the English reason onto open
+   ecom_noscan_labels for that batch. Signed-in users only. No timers.
    ========================================================================== */
 (function (root) {
   "use strict";
 
   var CARRIERS = ["G", "DHL", "UPS", "USPS", "Other"];
+  var MAIN_CARRIERS = ["G", "DHL", "UPS"];
+  var EXTRA_CARRIERS = ["USPS", "Other"];
+  var CAL_TYPES = ["12-Day", "24-Day", "Mix"];
   var REASONS = [
-    { id: "shortage", label: "On hold due to a shortage of the required product" },
-    { id: "out", label: "Out of stock flavor" },
-    { id: "address", label: "Address issue" },
-    { id: "cancelled", label: "Cancelled / void label" },
-    { id: "pickup", label: "Waiting on pickup" },
-    { id: "calendar", label: "Calendar pending" },
-    { id: "reprint", label: "Reprint" },
-    { id: "other", label: "Other" }
+    { id: "shortage", en: "On hold due to a shortage of the required product", es: "Falta producto", pt: "Falta produto" },
+    { id: "out", en: "Out of stock flavor", es: "Sabor agotado", pt: "Sabor em falta" },
+    { id: "address", en: "Address issue", es: "Problema de dirección", pt: "Problema de endereço" },
+    { id: "cancelled", en: "Cancelled / void label", es: "Cancelada / etiqueta anulada", pt: "Cancelada / etiqueta anulada" },
+    { id: "pickup", en: "Waiting on pickup", es: "Esperando recolección", pt: "Esperando coleta" },
+    { id: "calendar", en: "Calendar pending", es: "Calendario pendiente", pt: "Calendário pendente" },
+    { id: "reprint", en: "Reprint", es: "Reimpresión", pt: "Reimpressão" },
+    { id: "other", en: "Other", es: "Otro", pt: "Outro" }
   ];
   var COPY = {
     hint: {
-      en: "Same words as the daily report. Starting labels begins at the previous day's Labels remaining. Labels remaining = Starting labels + New labels received − Labels processed. You can still change it. Filling these boxes rewrites today's notes in this wording. The notes box below is optional.",
-      es: "Las mismas palabras del reporte. Starting labels empieza en las Labels remaining del dia anterior. Labels remaining = Starting labels + New labels received − Labels processed. Todavia puede cambiarlo. Llenar estas casillas reescribe las notas de hoy con estas palabras. La caja de notas de abajo es opcional.",
-      pt: "As mesmas palavras do relatorio. Starting labels comeca nas Labels remaining do dia anterior. Labels remaining = Starting labels + New labels received − Labels processed. Ainda pode mudar. Preencher estas caixas reescreve as notas de hoje com estas palavras. A caixa de notas abaixo e opcional."
+      en: "Starting labels and labels remaining fill in on their own.",
+      es: "Las etiquetas iniciales y las restantes se llenan solas.",
+      pt: "As etiquetas iniciais e as que sobram se preenchem sozinhas."
     },
-    labels: { en: "labels", es: "etiquetas", pt: "etiquetas" },
-    employees: { en: "Employees", es: "Employees", pt: "Employees" },
-    pallets: { en: "Pallets shipped", es: "Pallets shipped", pt: "Pallets shipped" },
-    palletLabels: { en: "Pallet labels", es: "Pallet labels", pt: "Pallet labels" },
+    processed: { en: "Labels processed today", es: "Etiquetas procesadas hoy", pt: "Etiquetas processadas hoje" },
+    received: { en: "New labels received", es: "Etiquetas recibidas", pt: "Etiquetas recebidas" },
+    start: { en: "Starting labels", es: "Etiquetas iniciales", pt: "Etiquetas iniciais" },
+    left: { en: "Labels remaining", es: "Etiquetas restantes", pt: "Etiquetas restantes" },
+    employees: { en: "Employees", es: "Empleados", pt: "Funcionários" },
+    edit: { en: "Edit", es: "Editar", pt: "Editar" },
+    done: { en: "Done", es: "Listo", pt: "Pronto" },
+    pallets: { en: "Pallets shipped", es: "Tarimas enviadas", pt: "Paletes enviados" },
+    more: { en: "More", es: "Más", pt: "Mais" },
+    less: { en: "Less", es: "Menos", pt: "Menos" },
+    labelCounts: { en: "Label counts", es: "Conteo de etiquetas", pt: "Contagem de etiquetas" },
     optional: { en: "optional", es: "opcional", pt: "opcional" },
-    calendars: { en: "Calendars pending", es: "Calendars pending", pt: "Calendars pending" },
-    total: { en: "Total", es: "Total", pt: "Total" },
-    hold: { en: "Pending Labels (On Hold)", es: "Pending Labels (On Hold)", pt: "Pending Labels (On Hold)" },
-    add: { en: "+ Add row", es: "+ Agregar fila", pt: "+ Adicionar linha" },
+    hold: { en: "What didn't go out", es: "¿Qué no salió hoy?", pt: "O que não saiu hoje?" },
+    add: { en: "Add", es: "Agregar", pt: "Adicionar" },
     remove: { en: "Remove", es: "Quitar", pt: "Tirar" },
-    batch: { en: "Batch #", es: "Lote #", pt: "Lote #" },
-    qty: { en: "Qty (labels)", es: "Cant. (etiquetas)", pt: "Qtd. (etiquetas)" },
+    batch: { en: "Batch", es: "Lote", pt: "Lote" },
+    qty: { en: "Qty", es: "Cantidad", pt: "Quantidade" },
     reason: { en: "Reason", es: "Motivo", pt: "Motivo" },
     flavor: { en: "Flavor", es: "Sabor", pt: "Sabor" },
     note: { en: "Note", es: "Nota", pt: "Nota" },
-    ship: { en: "Expected ship date", es: "Fecha de envio esperada", pt: "Data de envio prevista" },
+    ship: { en: "Expected ship date", es: "Fecha estimada de envío", pt: "Data prevista de envio" },
     pick: { en: "Pick…", es: "Elija…", pt: "Escolha…" },
-    building: { en: "Packages in building", es: "Paquetes en el edificio", pt: "Pacotes no predio" },
-    lenny: { en: "Lenny's count", es: "Conteo de Lenny", pt: "Contagem do Lenny" },
-    preview: { en: "Saved in notes", es: "Se guarda en las notas", pt: "Salvo nas notas" },
-    previewEmpty: { en: "Fill the boxes to write the report. Until then, the notes box is saved as typed.", es: "Llene las casillas para escribir el reporte. Hasta entonces, la caja de notas se guarda como esta.", pt: "Preencha as caixas para escrever o relatorio. Ate la, a caixa de notas e salva como esta." },
-    notesPh: { en: "Optional. Anything else for today.", es: "Opcional. Algo mas de hoy.", pt: "Opcional. Mais alguma coisa de hoje." },
-    colsMissing: { en: "Saved in notes. The new columns are not on the database yet.", es: "Guardado en las notas. Las columnas nuevas aun no estan en la base.", pt: "Salvo nas notas. As colunas novas ainda nao estao no banco." },
-    colsFail: { en: "Notes saved. Extra fields did not save:", es: "Notas guardadas. Los campos extra no se guardaron:", pt: "Notas salvas. Os campos extras nao salvaram:" },
-    signIn: { en: "Daily report saved. Sign in to put the reason on no-scan labels.", es: "Reporte guardado. Inicie sesion para poner el motivo en las etiquetas sin escaneo.", pt: "Relatorio salvo. Entre para por o motivo nas etiquetas sem escaneamento." },
+    calType: { en: "Calendar", es: "Calendario", pt: "Calendário" },
+    building: { en: "Lenny's count (packages in the building)", es: "Conteo de Lenny (paquetes en el edificio)", pt: "Contagem do Lenny (pacotes no prédio)" },
+    save: { en: "Save", es: "Guardar", pt: "Salvar" },
+    notesPh: { en: "Optional. Anything else for today.", es: "Opcional. Algo más de hoy.", pt: "Opcional. Mais alguma coisa de hoje." },
+    colsMissing: { en: "Saved in notes. The new columns are not on the database yet.", es: "Guardado en las notas. Las columnas nuevas aún no están en la base.", pt: "Salvo nas notas. As colunas novas ainda não estão no banco." },
+    colsFail: { en: "Notes saved. Extra fields did not save:", es: "Notas guardadas. Los campos extra no se guardaron:", pt: "Notas salvas. Os campos extras não salvaram:" },
+    signIn: { en: "Daily report saved. Sign in to put the reason on no-scan labels.", es: "Reporte guardado. Inicie sesión para poner el motivo en las etiquetas sin escaneo.", pt: "Relatório salvo. Entre para pôr o motivo nas etiquetas sem escaneamento." },
     noscanOk: { en: "No-scan labels updated for batch", es: "Etiquetas sin escaneo actualizadas del lote", pt: "Etiquetas sem escaneamento atualizadas do lote" },
-    noscanMiss: { en: "No open no-scan labels for batch", es: "No hay etiquetas sin escaneo abiertas del lote", pt: "Nao ha etiquetas sem escaneamento abertas do lote" },
-    noscanFail: { en: "Notes saved. No-scan reason did not save:", es: "Notas guardadas. El motivo sin escaneo no se guardo:", pt: "Notas salvas. O motivo sem escaneamento nao salvou:" }
+    noscanMiss: { en: "No open no-scan labels for batch", es: "No hay etiquetas sin escaneo abiertas del lote", pt: "Não há etiquetas sem escaneamento abertas do lote" },
+    noscanFail: { en: "Notes saved. No-scan reason did not save:", es: "Notas guardadas. El motivo sin escaneo no se guardó:", pt: "Notas salvas. O motivo sem escaneamento não salvou:" }
   };
 
-  var state = { date: "", entry: null, extra: "", legacy: false, legacyText: "", managed: false, notesEdited: false };
+  var state = {
+    date: "", entry: null, extra: "", legacy: false, legacyText: "", managed: false, notesEdited: false,
+    showMore: false, editQuiet: false
+  };
   var sb = null;
 
   function doc() { return root.document; }
@@ -94,7 +106,7 @@
   }
   function normalize(text) { return String(text || "").replace(/\r\n/g, "\n").trim(); }
   function blankPending() {
-    return { batch: "", qty: null, reason: "", flavor: "", note: "", expected_ship: "" };
+    return { batch: "", qty: null, reason: "", flavor: "", note: "", expected_ship: "", calendar: "" };
   }
   function blankEntry() {
     var pallets = {};
@@ -134,6 +146,12 @@
     for (var i = 0; i < REASONS.length; i++) if (REASONS[i].id === id) return REASONS[i];
     return null;
   }
+  function reasonLabel(id, language) {
+    var hit = reasonById(id);
+    if (!hit) return "";
+    var L = language || "en";
+    return hit[L] || hit.en || "";
+  }
   function reasonText(p) {
     if (!p || !p.reason) return "";
     if (p.reason === "out") return p.flavor ? "Out of stock flavor: " + String(p.flavor).trim() : "Out of stock flavor";
@@ -141,8 +159,9 @@
       var note = String(p.note || "").trim();
       return note ? "Other: " + note : "Other";
     }
+    if (p.reason === "calendar") return p.calendar ? "Calendar pending: " + p.calendar : "Calendar pending";
     var hit = reasonById(p.reason);
-    return hit ? hit.label : "";
+    return hit ? hit.en : "";
   }
   function prettyDate(iso) {
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
@@ -156,10 +175,58 @@
   }
   function pendingFilled(p) {
     if (!p) return false;
-    return !!(String(p.batch || "").trim() || p.qty != null || p.reason || String(p.flavor || "").trim() || String(p.note || "").trim() || p.expected_ship);
+    return !!(String(p.batch || "").trim() || p.qty != null || p.reason || p.calendar || String(p.flavor || "").trim() || String(p.note || "").trim() || p.expected_ship);
+  }
+  function syncCalendars(entry) {
+    if (!entry) return;
+    var rows = [];
+    (entry.pending || []).forEach(function (p) {
+      if (p && p.reason === "calendar") rows.push(p);
+    });
+    if (!rows.length) {
+      if (entry._calRows) {
+        entry.cal12 = null;
+        entry.cal24 = null;
+        entry.mix = null;
+      }
+      return;
+    }
+    entry._calRows = true;
+    var sum = { "12-Day": null, "24-Day": null, "Mix": null };
+    rows.forEach(function (p) {
+      if (p.qty == null || !Object.prototype.hasOwnProperty.call(sum, p.calendar)) return;
+      sum[p.calendar] = (sum[p.calendar] || 0) + Number(p.qty);
+    });
+    entry.cal12 = sum["12-Day"];
+    entry.cal24 = sum["24-Day"];
+    entry.mix = sum["Mix"];
+  }
+  function seedCalendarRows(entry) {
+    if (!entry) return;
+    function has(type) {
+      return (entry.pending || []).some(function (p) {
+        return p && p.reason === "calendar" && p.calendar === type;
+      });
+    }
+    function push(qty, type) {
+      if (qty == null || has(type)) return;
+      entry.pending.push({ batch: "", qty: qty, reason: "calendar", flavor: "", note: "", expected_ship: "", calendar: type });
+    }
+    push(entry.cal12, "12-Day");
+    push(entry.cal24, "24-Day");
+    push(entry.mix, "Mix");
+    if (has("12-Day") || has("24-Day") || has("Mix")) entry._calRows = true;
+  }
+  function needsMore(entry) {
+    if (!entry) return false;
+    if (entry.pallets.USPS != null || entry.pallets.Other != null) return true;
+    for (var i = 0; i < CARRIERS.length; i++) {
+      if (entry.palletLabels[CARRIERS[i]] != null) return true;
+    }
+    return false;
   }
   function pendingLine(p) {
-    if (!pendingFilled(p)) return "";
+    if (!pendingFilled(p) || p.reason === "calendar") return "";
     var qty = p.qty == null || p.qty === "" ? null : Number(p.qty);
     var note = String(p.note || "").trim();
     var ship = p.expected_ship ? prettyDate(p.expected_ship) : "";
@@ -200,6 +267,7 @@
   }
   function composeReport(entry) {
     if (!entry) return "";
+    syncCalendars(entry);
     var lines = [];
     if (entry.start != null) lines.push("Starting labels: " + fmt(entry.start));
     if (entry.received != null) lines.push("New labels received: " + fmt(entry.received));
@@ -268,8 +336,13 @@
       p.note = text.slice(6).trim();
       return;
     }
+    if (text.indexOf("Out of stock flavor:") === 0) {
+      p.reason = "out";
+      p.flavor = text.slice(20).trim();
+      return;
+    }
     for (var i = 0; i < REASONS.length; i++) {
-      if (text === REASONS[i].label) { p.reason = REASONS[i].id; return; }
+      if (text === REASONS[i].en) { p.reason = REASONS[i].id; return; }
     }
     p.reason = "other";
     p.note = text;
@@ -311,13 +384,10 @@
     if (!lines.length || lines[0] !== "E-Commerce Daily Report") return null;
     var e = blankEntry();
     var any = false;
-    var mode = "";
     for (var i = 1; i < lines.length; i++) {
       var line = lines[i];
       var m;
-      if (line === "Pending Labels") { mode = "cal"; continue; }
-      if (line === "Pending Labels (On Hold)") { mode = "hold"; continue; }
-      if (line === "Notes:" || line.indexOf("Summary:") === 0) { mode = "skip"; continue; }
+      if (line === "Pending Labels" || line === "Pending Labels (On Hold)" || line === "Notes:" || line.indexOf("Summary:") === 0) continue;
       if ((m = /^Starting labels:\s*([\d,.-]+)/.exec(line))) { e.start = num(m[1]); any = true; continue; }
       if ((m = /^New labels received:\s*([\d,.-]+)/.exec(line))) { e.received = num(m[1]); any = true; continue; }
       if (/^Total labels:\s*/.test(line)) continue;
@@ -334,7 +404,6 @@
       if (line.indexOf("Pending:") === 0) {
         e.pending.push(parsePending(line));
         any = true;
-        mode = "hold";
         continue;
       }
     }
@@ -342,6 +411,7 @@
     var formula = formulaLeft(e);
     e.leftTouched = e.left != null && formula != null && e.left !== formula;
     if (!e.leftTouched) e.left = formula != null ? formula : e.left;
+    seedCalendarRows(e);
     return e;
   }
   function roundTrip(text) {
@@ -382,6 +452,7 @@
     return best ? best.left : null;
   }
   function columnPayload(entry) {
+    syncCalendars(entry);
     var pallets = null;
     var anyP = false;
     var o = {};
@@ -409,7 +480,8 @@
         reason: p.reason || "",
         flavor: p.flavor || "",
         note: p.note || "",
-        expected_ship: p.expected_ship || null
+        expected_ship: p.expected_ship || null,
+        calendar: p.calendar || ""
       };
     });
     return {
@@ -453,13 +525,15 @@
         reason: p && p.reason ? String(p.reason) : "",
         flavor: p && p.flavor ? String(p.flavor) : "",
         note: p && p.note ? String(p.note) : "",
-        expected_ship: p && p.expected_ship ? String(p.expected_ship).slice(0, 10) : ""
+        expected_ship: p && p.expected_ship ? String(p.expected_ship).slice(0, 10) : "",
+        calendar: p && p.calendar ? String(p.calendar) : ""
       };
     });
     e.left = num(row.labels_left);
     var formula = formulaLeft(e);
     e.leftTouched = e.left != null && formula != null && e.left !== formula;
     if (!e.leftTouched && formula != null) e.left = formula;
+    seedCalendarRows(e);
     return e;
   }
   function columnData(row) {
@@ -571,6 +645,8 @@
     state.legacyText = legacy ? extra : "";
     state.managed = managed;
     state.notesEdited = false;
+    state.showMore = needsMore(entry);
+    state.editQuiet = false;
   }
   function pageDate() {
     var d = doc();
@@ -583,35 +659,50 @@
     var rootEl = el("fde-root");
     if (!rootEl || !state.entry) return;
     var e = state.entry;
-    e.start = readNumEl(el("fde-start"));
-    e.received = readNumEl(el("fde-received"));
-    e.processed = readNumEl(el("fde-processed"));
-    e.employees = readNumEl(el("fde-employees"));
-    e.building = readNumEl(el("fde-building"));
-    e.cal12 = readNumEl(el("fde-cal12"));
-    e.cal24 = readNumEl(el("fde-cal24"));
-    e.mix = readNumEl(el("fde-mix"));
+    var startEl = el("fde-start");
+    if (startEl) e.start = readNumEl(startEl);
+    var recv = el("fde-received");
+    if (recv) e.received = readNumEl(recv);
+    var proc = el("fde-processed");
+    if (proc) e.processed = readNumEl(proc);
+    var emp = el("fde-employees");
+    if (emp) e.employees = readNumEl(emp);
+    var bld = el("fde-building");
+    if (bld) e.building = readNumEl(bld);
     CARRIERS.forEach(function (c) {
-      e.pallets[c] = readNumEl(el("fde-pal-" + c));
-      e.palletLabels[c] = readNumEl(el("fde-plab-" + c));
+      var pal = el("fde-pal-" + c);
+      var lab = el("fde-plab-" + c);
+      if (pal) e.pallets[c] = readNumEl(pal);
+      if (lab) e.palletLabels[c] = readNumEl(lab);
     });
-    if (e.leftTouched) e.left = readNumEl(el("fde-left"));
-    else e.left = formulaLeft(e);
+    var leftEl = el("fde-left");
+    if (leftEl && e.leftTouched) e.left = readNumEl(leftEl);
+    else if (!e.leftTouched) e.left = formulaLeft(e);
     var pending = [];
     var nodes = rootEl.querySelectorAll("[data-fde-row]");
     for (var i = 0; i < nodes.length; i++) {
       var row = nodes[i];
+      var prev = (e.pending && e.pending[i]) || blankPending();
       var p = blankPending();
-      p.batch = (row.querySelector("[data-k=batch]") || {}).value || "";
+      var batchEl = row.querySelector("[data-k=batch]");
+      var calEl = row.querySelector("[data-k=calendar]");
+      var flavEl = row.querySelector("[data-k=flavor]");
+      var noteEl = row.querySelector("[data-k=note]");
       p.qty = readNumEl(row.querySelector("[data-k=qty]"));
       p.reason = (row.querySelector("[data-k=reason]") || {}).value || "";
-      p.flavor = (row.querySelector("[data-k=flavor]") || {}).value || "";
-      p.note = (row.querySelector("[data-k=note]") || {}).value || "";
       p.expected_ship = (row.querySelector("[data-k=ship]") || {}).value || "";
-      p.batch = String(p.batch).trim();
+      p.batch = batchEl ? String(batchEl.value || "").trim() : (prev.batch || "");
+      p.flavor = flavEl ? (flavEl.value || "") : (prev.flavor || "");
+      p.note = noteEl ? (noteEl.value || "") : (prev.note || "");
+      p.calendar = calEl ? (calEl.value || "") : (prev.calendar || "");
+      if (p.reason !== "out") p.flavor = "";
+      if (p.reason !== "out" && p.reason !== "other") p.note = "";
+      if (p.reason !== "calendar") p.calendar = "";
+      if (p.reason === "calendar") p.batch = "";
       pending.push(p);
     }
     e.pending = pending;
+    syncCalendars(e);
   }
   function captureForSave() {
     if (!state.entry || state.date !== pageDate()) hydrate(pageDate());
@@ -725,86 +816,114 @@
   function reasonSelect(selected) {
     var opts = '<option value="">' + esc(tx("pick")) + "</option>";
     REASONS.forEach(function (r) {
-      opts += '<option value="' + esc(r.id) + '"' + (r.id === selected ? " selected" : "") + ">" + esc(r.label) + "</option>";
+      opts += '<option value="' + esc(r.id) + '"' + (r.id === selected ? " selected" : "") + ">" + esc(reasonLabel(r.id, lang())) + "</option>";
     });
     return '<select data-k="reason">' + opts + "</select>";
   }
+  function calendarSelect(selected) {
+    var opts = '<option value="">' + esc(tx("pick")) + "</option>";
+    CAL_TYPES.forEach(function (t) {
+      opts += '<option value="' + esc(t) + '"' + (t === selected ? " selected" : "") + ">" + esc(t) + "</option>";
+    });
+    return '<select data-k="calendar">' + opts + "</select>";
+  }
   function pendingHtml(p, i) {
-    var showFlavor = p.reason === "out";
+    var reason = p.reason || "";
+    var idCell = reason === "calendar"
+      ? '<div><label>' + esc(tx("calType")) + "</label>" + calendarSelect(p.calendar || "") + "</div>"
+      : '<div><label>' + esc(tx("batch")) + '</label><input data-k="batch" inputmode="text" autocomplete="off" value="' + esc(p.batch || "") + '"></div>';
+    var flavor = reason === "out"
+      ? '<div><label>' + esc(tx("flavor")) + "</label>" + flavorSelect(p.flavor || "") + "</div>"
+      : "";
+    var note = reason === "other"
+      ? '<div><label>' + esc(tx("note")) + '</label><input data-k="note" autocomplete="off" value="' + esc(p.note || "") + '"></div>'
+      : "";
     return '<div class="fde-pend" data-fde-row="' + i + '">' +
       '<div class="fde-grid">' +
-      '<div><label>' + esc(tx("batch")) + '</label><input data-k="batch" inputmode="numeric" autocomplete="off" value="' + esc(p.batch || "") + '"></div>' +
+      idCell +
       '<div><label>' + esc(tx("qty")) + '</label><input data-k="qty" type="number" min="0" step="1" inputmode="numeric" value="' + esc(p.qty == null ? "" : p.qty) + '"></div>' +
-      '<div><label>' + esc(tx("reason")) + "</label>" + reasonSelect(p.reason) + "</div>" +
-      '<div data-flavor-wrap' + (showFlavor ? "" : " hidden") + '><label>' + esc(tx("flavor")) + "</label>" + flavorSelect(p.flavor || "") + "</div>" +
-      '<div><label>' + esc(tx("note")) + '</label><input data-k="note" autocomplete="off" value="' + esc(p.note || "") + '" placeholder="(8 bags)"></div>' +
+      '<div><label>' + esc(tx("reason")) + "</label>" + reasonSelect(reason) + "</div>" +
+      flavor + note +
       '<div><label>' + esc(tx("ship")) + '</label><input data-k="ship" type="date" value="' + esc(p.expected_ship || "") + '"></div>' +
       "</div>" +
-      '<button type="button" class="ghost" data-fde-del="' + i + '">' + esc(tx("remove")) + "</button></div>";
+      '<button type="button" class="ghost fde-remove" data-fde-del="' + i + '">' + esc(tx("remove")) + "</button></div>";
   }
-  function previewText() {
-    var typed = state.notesEdited || !state.managed ? (el("fd-notes") ? el("fd-notes").value : state.extra) : state.extra;
-    return notesForSave(state.entry, typed, state.legacy, state.notesEdited) || tx("previewEmpty");
+  function quietHtml(e) {
+    if (state.editQuiet) {
+      return '<div class="fde-quiet">' +
+        '<div><label for="fde-start">' + esc(tx("start")) + "</label>" + numInput("fde-start", e.start, 'min="0"') + "</div>" +
+        '<div><label for="fde-left">' + esc(tx("left")) + "</label>" + numInput("fde-left", shownLeft(e), "") + "</div>" +
+        '<div><label for="fde-employees">' + esc(tx("employees")) + "</label>" + numInput("fde-employees", e.employees, 'min="0"') + "</div>" +
+        "</div>" +
+        '<button type="button" class="fde-link" id="fde-edit">' + esc(tx("done")) + "</button>";
+    }
+    var start = e.start == null ? "-" : fmt(e.start);
+    var leftN = shownLeft(e);
+    var leftTxt = leftN == null ? "-" : fmt(leftN);
+    var emp = e.employees == null ? "" : '<span>' + esc(tx("employees")) + ' <b id="fde-emp-view">' + esc(fmt(e.employees)) + "</b></span>";
+    return '<div class="fde-meta" id="fde-meta">' +
+      "<span>" + esc(tx("start")) + ' <b id="fde-start-view">' + esc(start) + "</b></span>" +
+      "<span>" + esc(tx("left")) + ' <b id="fde-left-view">' + esc(leftTxt) + "</b></span>" +
+      emp +
+      '<button type="button" class="fde-link" id="fde-edit">' + esc(tx("edit")) + "</button></div>";
   }
   function paintDerived() {
     var e = state.entry;
     if (!e) return;
-    var total = el("fde-total");
-    if (total) {
-      total.textContent = (e.start == null && e.received == null) ? "—" : fmt((e.start || 0) + (e.received || 0));
+    var sv = el("fde-start-view");
+    if (sv) sv.textContent = e.start == null ? "-" : fmt(e.start);
+    var lv = el("fde-left-view");
+    if (lv) {
+      var left = shownLeft(e);
+      lv.textContent = left == null ? "-" : fmt(left);
     }
-    var left = el("fde-left");
-    if (left && !e.leftTouched && doc().activeElement !== left) {
+    var ev = el("fde-emp-view");
+    if (ev && e.employees != null) ev.textContent = fmt(e.employees);
+    var leftInput = el("fde-left");
+    if (leftInput && !e.leftTouched && doc().activeElement !== leftInput) {
       var n = formulaLeft(e);
-      left.value = n == null ? "" : String(n);
+      leftInput.value = n == null ? "" : String(n);
       e.left = n;
     }
-    var ct = el("fde-cal-total");
-    if (ct) {
-      var c = calendarTotal(e);
-      ct.textContent = c == null ? "—" : fmt(c);
-    }
-    var pre = el("fde-preview");
-    if (pre) pre.textContent = previewText();
   }
   function buildCard() {
     var e = state.entry || blankEntry();
-    var rows = e.pending.length ? e.pending : [blankPending()];
-    var pals = CARRIERS.map(function (c) {
-      return '<div><label>' + esc(c) + "</label>" + numInput("fde-pal-" + c, e.pallets[c], 'min="0" data-pal="' + c + '"') +
-        '<div class="fde-sub"><label>' + esc(tx("labels")) + " <span class=\"muted\">(" + esc(tx("optional")) + ")</span></label>" +
-        numInput("fde-plab-" + c, e.palletLabels[c], 'min="0" data-plab="' + c + '"') + "</div></div>";
+    var main = MAIN_CARRIERS.map(function (c) {
+      return '<div><label>' + esc(c) + "</label>" + numInput("fde-pal-" + c, e.pallets[c], 'min="0" data-pal="' + c + '"') + "</div>";
     }).join("");
+    var extra = "";
+    if (state.showMore) {
+      var rest = EXTRA_CARRIERS.map(function (c) {
+        return '<div><label>' + esc(c) + "</label>" + numInput("fde-pal-" + c, e.pallets[c], 'min="0" data-pal="' + c + '"') + "</div>";
+      }).join("");
+      var counts = CARRIERS.map(function (c) {
+        return '<div><label>' + esc(c) + "</label>" + numInput("fde-plab-" + c, e.palletLabels[c], 'min="0" data-plab="' + c + '"') + "</div>";
+      }).join("");
+      extra = '<div class="fde-extra">' + rest + "</div>" +
+        '<div class="fde-count-title">' + esc(tx("labelCounts")) + " (" + esc(tx("optional")) + ")</div>" +
+        '<div class="fde-counts">' + counts + "</div>";
+    }
+    var rows = e.pending || [];
     var card = doc().createElement("div");
     card.className = "card";
     card.id = "fde-root";
     card.innerHTML =
-      '<h2 class="sub2">E-Commerce Daily Report</h2>' +
-      '<p class="hint">' + esc(tx("hint")) + "</p>" +
-      '<div class="fde-grid">' +
-      '<div><label>Starting labels</label>' + numInput("fde-start", e.start, 'min="0"') + "</div>" +
-      '<div><label>New labels received</label>' + numInput("fde-received", e.received, 'min="0"') + "</div>" +
-      '<div><label>Total labels</label><div class="fde-auto" id="fde-total"></div></div>' +
-      '<div><label>Labels processed</label>' + numInput("fde-processed", e.processed, 'min="0"') + "</div>" +
-      '<div><label>Labels remaining</label>' + numInput("fde-left", shownLeft(e), "") + "</div>" +
-      '<div><label>' + esc(tx("employees")) + "</label>" + numInput("fde-employees", e.employees, 'min="0"') + "</div>" +
+      '<p class="fde-hint">' + esc(tx("hint")) + "</p>" +
+      '<div class="fde-pair">' +
+      '<div><label for="fde-processed">' + esc(tx("processed")) + "</label>" + numInput("fde-processed", e.processed, 'min="0"') + "</div>" +
+      '<div class="fde-small"><label for="fde-received">' + esc(tx("received")) + "</label>" + numInput("fde-received", e.received, 'min="0"') + "</div>" +
       "</div>" +
+      quietHtml(e) +
       '<h2 class="sub2">' + esc(tx("pallets")) + "</h2>" +
-      '<div class="fde-pal">' + pals + "</div>" +
-      '<h2 class="sub2">' + esc(tx("calendars")) + "</h2>" +
-      '<div class="fde-grid">' +
-      '<div><label>12-Day Calendar</label>' + numInput("fde-cal12", e.cal12, 'min="0"') + "</div>" +
-      '<div><label>24-Day Calendar</label>' + numInput("fde-cal24", e.cal24, 'min="0"') + "</div>" +
-      '<div><label>Calendar Mix</label>' + numInput("fde-mix", e.mix, 'min="0"') + "</div>" +
-      '<div><label>' + esc(tx("total")) + '</label><div class="fde-auto" id="fde-cal-total"></div></div>' +
-      "</div>" +
+      '<div class="fde-pals">' + main + "</div>" +
+      '<button type="button" class="ghost fde-morebtn" id="fde-more" aria-expanded="' + (state.showMore ? "true" : "false") + '">' + esc(state.showMore ? tx("less") : tx("more")) + "</button>" +
+      extra +
       '<h2 class="sub2">' + esc(tx("hold")) + "</h2>" +
       '<div id="fde-hold">' + rows.map(pendingHtml).join("") + "</div>" +
-      '<div class="fde-actions"><button type="button" class="ghost" id="fde-add">' + esc(tx("add")) + "</button></div>" +
+      '<div class="fde-actions"><button type="button" class="ghost" id="fde-add">+ ' + esc(tx("add")) + "</button></div>" +
       '<h2 class="sub2">' + esc(tx("building")) + "</h2>" +
-      '<p class="hint">' + esc(tx("lenny")) + "</p>" +
-      '<div class="fde-grid"><div>' + numInput("fde-building", e.building, 'min="0"') + "</div></div>" +
-      '<h2 class="sub2">' + esc(tx("preview")) + '</h2><div class="fde-preview" id="fde-preview"></div>';
+      '<div class="fde-one">' + numInput("fde-building", e.building, 'min="0"') + "</div>" +
+      '<button type="button" class="primary fde-save" id="fde-save">' + esc(tx("save")) + "</button>";
     return card;
   }
   function styleOnce() {
@@ -812,18 +931,30 @@
     var s = doc().createElement("style");
     s.id = "fde-style";
     s.textContent = [
-      "#fde-root .fde-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px;align-items:end}",
-      "#fde-root .fde-pal{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px}",
-      "#fde-root label{display:block;font-size:14px;font-weight:800;color:#3d4c5e;margin:0 0 4px}",
-      "#fde-root input,#fde-root select{width:100%;box-sizing:border-box;font:inherit;font-size:22px;font-weight:700;padding:12px 10px;min-height:52px;border:1px solid #c5d0dc;border-radius:8px;background:#fff}",
-      "#fde-root .fde-sub input{font-size:18px;min-height:44px}",
-      "#fde-root .fde-sub{margin-top:8px}",
-      "#fde-root .fde-auto{font-size:28px;font-weight:800;color:#04223B;min-height:52px;display:flex;align-items:center}",
-      "#fde-root .fde-pend{border:1px solid #e1e6ee;border-radius:10px;padding:10px;margin:8px 0}",
+      "#view:has(#fd-notes) p.hint{display:none !important}",
+      "#fde-root .fde-hint{display:block;margin:0 0 12px;font-size:16px;line-height:1.35;color:#3d4c5e}",
+      "#fde-root h2.sub2{margin:18px 0 8px;font-size:20px}",
+      "#fde-root .fde-pair{display:grid;grid-template-columns:1.35fr .9fr;gap:10px;align-items:end}",
+      "#fde-root .fde-pals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}",
+      "#fde-root .fde-extra{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}",
+      "#fde-root .fde-counts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}",
+      "#fde-root .fde-count-title{margin:12px 0 6px;font-size:15px;font-weight:800;color:#3d4c5e}",
+      "#fde-root .fde-quiet{display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px}",
+      "#fde-root .fde-meta{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:10px;font-size:16px;color:#3d4c5e}",
+      "#fde-root .fde-meta b{color:#04223B;font-size:18px}",
+      "#fde-root label{display:block;font-size:16px;font-weight:800;color:#3d4c5e;margin:0 0 6px}",
+      "#fde-root input,#fde-root select{width:100%;box-sizing:border-box;font:inherit;font-size:22px;font-weight:800;padding:14px 12px;min-height:56px;border:1px solid #c5d0dc;border-radius:12px;background:#fff}",
+      "#fde-root .fde-small input,#fde-root .fde-quiet input,#fde-root .fde-counts input,#fde-root .fde-extra input{font-size:20px;min-height:52px}",
+      "#fde-root .fde-link{background:none;border:0;color:#1d4e89;font-weight:800;font-size:18px;min-height:48px;padding:8px 2px}",
+      "#fde-root .fde-morebtn{margin-top:10px;min-height:48px;padding:8px 16px;font-size:17px;font-weight:800;border-radius:999px;width:auto}",
+      "#fde-root .fde-pend{border:1px solid #e1e6ee;border-radius:12px;padding:12px;margin:10px 0}",
+      "#fde-root .fde-grid{display:grid;grid-template-columns:1fr;gap:10px}",
       "#fde-root .fde-actions{margin:8px 0 4px}",
-      "#fde-root .fde-actions button,#fde-root .fde-pend button{min-height:48px;font-size:16px}",
-      "#fde-root .fde-preview{white-space:pre-wrap;background:#f4f7fb;border:1px solid #d7dde6;border-radius:8px;padding:12px;font-size:16px;line-height:1.45}",
-      "#fde-root [hidden]{display:none}"
+      "#fde-root .fde-actions button,#fde-root .fde-remove,#fde-root .fde-save{min-height:56px;font-size:18px;font-weight:800;border-radius:12px}",
+      "#fde-root .fde-remove{width:100%;margin-top:10px}",
+      "#fde-root .fde-save{width:100%;margin-top:16px}",
+      "#fde-root .fde-one{max-width:220px}",
+      "@media (min-width:720px){#fde-root .fde-grid{grid-template-columns:1fr 1fr}#fde-root .fde-quiet{grid-template-columns:1fr 1fr 1fr}}"
     ].join("");
     (doc().head || doc().documentElement).appendChild(s);
   }
@@ -838,6 +969,13 @@
       if (root.UI && typeof root.UI.fdNotesSet === "function") root.UI.fdNotesSet(state.extra);
     }
   }
+  function relabelChrome() {
+    var d = doc();
+    if (!d || !d.querySelector) return;
+    var buttons = d.querySelectorAll('#view button[onclick*="fdSave"]');
+    for (var i = 0; i < buttons.length; i++) buttons[i].textContent = tx("save");
+    syncNotesBox();
+  }
   function onField(e) {
     var t = e.target;
     if (!t) return;
@@ -845,13 +983,12 @@
       if (!el("fde-root")) return;
       state.notesEdited = true;
       state.extra = t.value;
-      paintDerived();
       return;
     }
     if (!t.closest || !t.closest("#fde-root") || !state.entry) return;
     var id = t.id || "";
     if (id === "fde-start" || id === "fde-received" || id === "fde-processed") {
-      state.entry.start = readNumEl(el("fde-start"));
+      if (el("fde-start")) state.entry.start = readNumEl(el("fde-start"));
       state.entry.received = readNumEl(el("fde-received"));
       state.entry.processed = readNumEl(el("fde-processed"));
       state.entry.leftTouched = false;
@@ -861,20 +998,13 @@
       state.entry.left = readNumEl(t);
     } else if (id === "fde-employees") state.entry.employees = readNumEl(t);
     else if (id === "fde-building") state.entry.building = readNumEl(t);
-    else if (id === "fde-cal12") state.entry.cal12 = readNumEl(t);
-    else if (id === "fde-cal24") state.entry.cal24 = readNumEl(t);
-    else if (id === "fde-mix") state.entry.mix = readNumEl(t);
     else if (t.getAttribute("data-pal")) state.entry.pallets[t.getAttribute("data-pal")] = readNumEl(t);
     else if (t.getAttribute("data-plab")) state.entry.palletLabels[t.getAttribute("data-plab")] = readNumEl(t);
     else if (t.getAttribute("data-k") === "reason") {
-      var wrap = t.closest("[data-fde-row]");
-      var flav = wrap && wrap.querySelector("[data-flavor-wrap]");
-      if (flav) {
-        if (t.value === "out") flav.removeAttribute("hidden");
-        else flav.setAttribute("hidden", "");
-      }
       readDom();
-    }     else if (t.closest("[data-fde-row]")) readDom();
+      rebuild();
+      return;
+    } else if (t.closest("[data-fde-row]")) readDom();
     var box = el("fd-notes");
     if (!state.notesEdited && composeReport(state.entry) && (state.legacy || state.legacyText)) {
       if (state.legacy && !state.legacyText && box) state.legacyText = box.value;
@@ -901,14 +1031,36 @@
     var old = el("fde-root");
     if (!notes || !notes.parentNode) return;
     var card = buildCard();
-    var host = notes.closest(".card");
     if (old && old.parentNode) old.parentNode.replaceChild(card, old);
-    else if (host && host.parentNode) host.parentNode.insertBefore(card, host);
+    else {
+      var host = notes.closest(".card");
+      if (host && host.parentNode) host.parentNode.insertBefore(card, host);
+    }
     paintDerived();
+    relabelChrome();
   }
   function onClick(e) {
-    var t = e.target;
-    if (!t || !t.closest || !t.closest("#fde-root")) return;
+    var t = e.target && e.target.closest ? e.target.closest("button") : e.target;
+    if (!t || !t.closest || !t.closest("#fde-root") || !state.entry) return;
+    if (t.id === "fde-save") {
+      var ui = root.UI;
+      if (ui && typeof ui.fdSave === "function") {
+        Promise.resolve(ui.fdSave()).catch(function (err) { console.warn("fulfillment daily entry", err); });
+      }
+      return;
+    }
+    if (t.id === "fde-more") {
+      readDom();
+      state.showMore = !state.showMore;
+      rebuild();
+      return;
+    }
+    if (t.id === "fde-edit") {
+      readDom();
+      state.editQuiet = !state.editQuiet;
+      rebuild();
+      return;
+    }
     if (t.id === "fde-add") {
       readDom();
       state.entry.pending.push(blankPending());
@@ -919,6 +1071,7 @@
     if (del == null) return;
     readDom();
     state.entry.pending.splice(Number(del), 1);
+    syncCalendars(state.entry);
     rebuild();
   }
   function onWheel(e) {
@@ -936,7 +1089,7 @@
       if (!host || !host.parentNode) return;
       host.parentNode.insertBefore(buildCard(), host);
       paintDerived();
-      syncNotesBox();
+      relabelChrome();
     }
   }
   function watch() {
@@ -988,6 +1141,7 @@
     calendarTotal: calendarTotal,
     palletLine: palletLine,
     reasonText: reasonText,
+    reasonLabel: reasonLabel,
     pendingLine: pendingLine,
     composeReport: composeReport,
     parseReport: parseReport,
