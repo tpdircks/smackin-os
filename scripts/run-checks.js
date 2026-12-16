@@ -9,7 +9,7 @@ var spawn = require("child_process").spawnSync;
 
 var root = path.resolve(__dirname, "..");
 var dir = __dirname;
-var syntax = ["app.js", "db.js", "ship-lines.js", "po-format.js", "outbound-release.js", "coa-docs.js", "recv-match.js", "raw-coa.js", "po-lines.js", "po-export.js", "prod-ready.js", "service-worker.js", "sw-escape.js", "data-health.js", "worklists.js", "recv-open-items.js", "ecom-noscan.js"];
+var syntax = ["app.js", "db.js", "ship-lines.js", "po-format.js", "outbound-release.js", "coa-docs.js", "recv-match.js", "raw-coa.js", "po-lines.js", "po-export.js", "prod-ready.js", "service-worker.js", "sw-escape.js", "data-health.js", "worklists.js", "recv-open-items.js", "ecom-noscan.js", "fulfillment-daily-entry.js"];
 var failed = 0;
 
 syntax.forEach(function (rel) {

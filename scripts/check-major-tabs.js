@@ -25,8 +25,8 @@ eq(app.indexOf("function viewReceive") >= 0 && app.indexOf("function viewReceivi
 eq(app.indexOf('histBtn("receiving_log"') >= 0 && app.indexOf('histBtn("items"') >= 0 && app.indexOf('histBtn("production_pallets"') >= 0, "history links");
 eq(read("history.js").indexOf("\u2014") < 0, "history copy");
 eq(read("index.html").indexOf("dt-finished.js?b=2") >= 0, "2.75 oz finished cases module");
-eq(read("index.html").indexOf('ecom-noscan.js?b=1') >= 0, "no-scan labels script");
-eq(read("service-worker.js").indexOf('"./ecom-noscan.js"') >= 0 && read("service-worker.js").indexOf('const CACHE = "smackin-inv-v357"') >= 0, "no-scan labels cached");
+eq(read("index.html").indexOf('ecom-noscan.js?b=2') >= 0, "no-scan labels script");
+eq(read("service-worker.js").indexOf('"./ecom-noscan.js"') >= 0 && read("service-worker.js").indexOf('const CACHE = "smackin-inv-v358"') >= 0, "no-scan labels cached");
 eq(read("ecom-noscan.js").indexOf("window.ECOM_NOSCAN") >= 0 || read("ecom-noscan.js").indexOf("root.ECOM_NOSCAN") >= 0, "no-scan labels api");
 eq(read("simple-nav.js").indexOf("ens-nav") >= 0, "no-scan labels menu name");
 eq(read("dept-homes.js").indexOf('fn: "noscan"') >= 0, "no-scan labels after shipments");

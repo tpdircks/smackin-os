@@ -1,8 +1,10 @@
 /* ============================================================================
    Smackin' OS - No-scan labels  (ecom-noscan.js)
    Reads ecom_noscan_open and ecom_noscan_runs with the signed-in session.
-   Floor staff can change only floor_status and floor_note. The database
+   Floor staff can change floor_status and floor_note on one label. The database
    stamps who and when, and the edit trail records old and new.
+   floor_reason and floor_expected_ship are display-only here. The daily report
+   sets them for every open label in a batch. Signed-in users only.
    The nav item is kept by a MutationObserver on #nav. No DOM timers.
    ========================================================================== */
 (function (root) {
@@ -13,7 +15,7 @@
   var FLOORS = ["open", "in_building", "shipped", "trace_requested", "reship", "resolved"];
   var COPY = {
     title: { en: "No-scan labels", es: "Sin escaneo", pt: "Sem escaneamento" },
-    hint: { en: "Labels printed before today with no carrier scan. Changing the floor status or leaving the note saves that row.", es: "Etiquetas impresas antes de hoy sin escaneo del transportista. Al cambiar el estado o salir de la nota se guarda esa fila.", pt: "Etiquetas impressas antes de hoje sem escaneamento. Mudar o estado ou sair da nota grava a linha." },
+    hint: { en: "Labels printed before today with no carrier scan. Changing the floor status or leaving the note saves that row. Floor reason and expected ship come from the daily report for the whole batch.", es: "Etiquetas impresas antes de hoy sin escaneo del transportista. Al cambiar el estado o salir de la nota se guarda esa fila. El motivo y la fecha de envio vienen del reporte diario para todo el lote.", pt: "Etiquetas impressas antes de hoje sem escaneamento. Mudar o estado ou sair da nota grava a linha. O motivo e a data de envio vem do relatorio diario para o lote inteiro." },
     run: { en: "Report run {when}", es: "Corrida del reporte {when}", pt: "Rodada do relatorio {when}" },
     noRun: { en: "No report run yet", es: "Aun no hay corrida del reporte", pt: "Ainda nao ha rodada do relatorio" },
     stale: { en: "Today's report is not loaded yet", es: "El reporte de hoy aun no esta cargado", pt: "O relatorio de hoje ainda nao foi carregado" },
@@ -57,6 +59,8 @@
     colDetail: { en: "Scan detail", es: "Detalle", pt: "Detalhe" },
     colStatus: { en: "Floor status", es: "Estado en piso", pt: "Estado no piso" },
     colNote: { en: "Floor note", es: "Nota de piso", pt: "Nota do piso" },
+    colReason: { en: "Floor reason", es: "Motivo en piso", pt: "Motivo no piso" },
+    colExpect: { en: "Expected ship", es: "Envio esperado", pt: "Envio previsto" },
     colEdit: { en: "Last edit", es: "Ultimo cambio", pt: "Ultima edicao" },
     ageTitle: { en: "Calendar days / business days", es: "Dias calendario / dias habiles", pt: "Dias corridos / dias uteis" },
     open: { en: "Open", es: "Abierto", pt: "Aberto" },
@@ -254,6 +258,13 @@
   function floorPayload(status, note) {
     return { floor_status: status, floor_note: note };
   }
+  function floorReasonText(row) {
+    return row && row.floor_reason != null && String(row.floor_reason) !== "" ? String(row.floor_reason) : "";
+  }
+  function floorShipText(row) {
+    if (!row || !row.floor_expected_ship) return "";
+    return shortDate(row.floor_expected_ship);
+  }
   function trendValues(runs) {
     return (runs || []).slice().sort(function (a, b) {
       return dayKey(a.run_date).localeCompare(dayKey(b.run_date));
@@ -374,6 +385,7 @@
       ".ens-filters label{display:block;font-size:12px;font-weight:700;color:#3d4c5e}",
       ".ens-filters select,.ens-filters input{font:inherit;font-size:14px;padding:6px 8px}",
       ".ens-note{width:160px;font:inherit;font-size:13px}",
+      ".ens-reason{max-width:240px;white-space:normal}",
       ".ens-past{color:#B52024;font-weight:700}",
       ".ens-msg{display:block;font-size:12px;font-weight:700}",
       ".ens-msg.ok{color:#1d5631}",
@@ -443,6 +455,8 @@
         (msg ? '<span class="ens-msg ' + (msg.ok ? "ok" : "bad") + '" data-ens-msg="' + esc(id) + '">' + esc(msg.text) + "</span>" : '<span class="ens-msg" data-ens-msg="' + esc(id) + '"></span>') +
       "</td>" +
       '<td><input class="ens-note" data-ens-note="' + esc(id) + '" value="' + esc(note) + '"></td>' +
+      '<td class="sm ens-reason" title="' + esc(floorReasonText(r)) + '">' + esc(floorReasonText(r)) + "</td>" +
+      '<td class="sm" title="' + esc(dayKey(r.floor_expected_ship)) + '">' + esc(floorShipText(r)) + "</td>" +
       '<td class="sm" data-ens-who="' + esc(id) + '">' + esc(editStamp(r)) + "</td></tr>";
   }
   function tableHtml(shown, today) {
@@ -453,7 +467,7 @@
         : tx("none");
       return '<p class="muted">' + esc(text) + "</p>";
     }
-    var head = ["colOrder", "colMarket", "colLabel", "colAge", "colShip", "colTrack", "colBatch", "colWho", "colDetail", "colStatus", "colNote", "colEdit"];
+    var head = ["colOrder", "colMarket", "colLabel", "colAge", "colShip", "colTrack", "colBatch", "colWho", "colDetail", "colStatus", "colNote", "colReason", "colExpect", "colEdit"];
     return '<div class="tblwrap"><table class="sortable"><thead><tr>' + head.map(function (k) {
       return "<th>" + esc(tx(k)) + "</th>";
     }).join("") + "</tr></thead><tbody>" + shown.map(function (r) { return rowHtml(r, today); }).join("") + "</tbody></table></div>";
@@ -701,6 +715,8 @@
     sortRows: sortRows,
     emptyLine: emptyLine,
     floorPayload: floorPayload,
+    floorReasonText: floorReasonText,
+    floorShipText: floorShipText,
     loadPack: loadPack,
     saveFloor: saveFloor,
     PAGE: PAGE

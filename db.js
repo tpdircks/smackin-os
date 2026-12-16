@@ -617,7 +617,13 @@ window.DB = (function () {
           ecom_labels: typeof r.ecom_labels === "string" ? JSON.parse(r.ecom_labels || "[]") : (r.ecom_labels || []),
           amazon: typeof r.amazon === "string" ? JSON.parse(r.amazon || "[]") : (r.amazon || []),
           ecom_total: Number(r.ecom_total) || 0, amazon_units: Number(r.amazon_units) || 0, amazon_bags: Number(r.amazon_bags) || 0,
-          notes: r.notes || "", entered_by: r.entered_by || "", created_at: r.created_at
+          notes: r.notes || "", entered_by: r.entered_by || "", created_at: r.created_at,
+          // Nullable report columns. Absent until the migration is applied; select * simply omits them.
+          labels_start: fdNum(r.labels_start), labels_received: fdNum(r.labels_received),
+          labels_processed: fdNum(r.labels_processed), labels_left: fdNum(r.labels_left),
+          employees: fdNum(r.employees), in_building_count: fdNum(r.in_building_count),
+          pallets: fdJson(r.pallets), calendar_pending: fdJson(r.calendar_pending),
+          pending_batches: fdJson(r.pending_batches)
         }));
       } catch (e) { cache.fulfillmentDaily = cache.fulfillmentDaily || []; }
       noteLoaded();
@@ -2687,6 +2693,18 @@ window.DB = (function () {
     emit(); return { ok: true, ecom_total: ecomTotal, amazon_units: amzUnits, amazon_bags: amzBags };
   }
   function L_ecomLabel(n) { return n + " e-com labels"; }
+  function fdNum(v) {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    return isFinite(n) ? Math.round(n) : null;
+  }
+  function fdJson(v) {
+    if (v == null || v === "") return null;
+    if (typeof v === "string") {
+      try { return JSON.parse(v); } catch (e) { return null; }
+    }
+    return v;
+  }
 
   // Raw-material expiration only. Seasoning, seed, oil, and stevia.
   // Finished goods keep trace_labels.exp. This never changes qty.
