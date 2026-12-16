@@ -22,8 +22,8 @@ eq(src.indexOf("SMK_VIEW_LOCKS") >= 0 && src.indexOf("shs-nav") >= 0 && src.inde
 eq(src.indexOf("ordersecom") >= 0, "link from e-commerce orders");
 eq(src.indexOf(".insert(") < 0 && src.indexOf(".delete(") < 0 && src.indexOf(".upsert(") < 0, "no insert delete or upsert");
 eq(src.indexOf("Today's report is not loaded yet") >= 0, "stale banner copy");
-eq(html.indexOf('src="ecom-noscan.js?b=1"') >= 0, "script tag");
-eq(sw.indexOf('"./ecom-noscan.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v357"') >= 0, "service worker");
+eq(html.indexOf('src="ecom-noscan.js?b=2"') >= 0, "script tag");
+eq(sw.indexOf('"./ecom-noscan.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v358"') >= 0, "service worker");
 eq(read("simple-nav.js").indexOf('"ens-nav"') >= 0, "menu name");
 
 eq(API.bizDaysSince("2026-12-08", "2026-12-09") === 1, "Tue to Wed is one business day");
@@ -78,6 +78,10 @@ eq(API.emptyLine(unchecked, "walmart") === "0 confirmed no-scan. 18 cannot be ch
 
 var payload = API.floorPayload("in_building", "on the dock");
 eq(Object.keys(payload).length === 2 && payload.floor_status === "in_building" && payload.floor_note === "on the dock", "payload shape");
+eq(API.floorReasonText({ floor_reason: "On hold due to a shortage of the required product" }) === "On hold due to a shortage of the required product", "floor reason text");
+eq(API.floorReasonText({}) === "" && API.floorShipText({}) === "", "missing floor columns stay blank");
+eq(API.floorShipText({ floor_expected_ship: "2026-12-18" }) === "12/18", "expected ship date");
+eq(src.indexOf("data-ens-reason") < 0 && src.indexOf("floor_reason") >= 0 && src.indexOf("floor_expected_ship") >= 0, "reason is shown, not edited per label");
 
 function mockDb(tables) {
   var log = [];
