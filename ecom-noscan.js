@@ -639,7 +639,7 @@
     btn.type = "button";
     btn.id = "ens-nav";
     btn.className = "navitem";
-    btn.innerHTML = '<i class="navico" data-lucide="search"></i><span>No-scan labels</span>';
+    btn.innerHTML = '<i class="navico" data-lucide="search"></i><span>' + esc(tx("title")) + '</span>';
     btn.addEventListener("click", openView);
     if (anchor.nextSibling) anchor.parentNode.insertBefore(btn, anchor.nextSibling);
     else anchor.parentNode.appendChild(btn);

@@ -20,8 +20,14 @@ var sql = read("supabase/migrations/20261216200000_fulfillment_daily_entry.sql")
 
 eq(src.indexOf("setInterval") < 0, "no timer");
 eq(src.indexOf("SMK_BUSY") >= 0, "editing lock");
-eq(html.indexOf('src="fulfillment-daily-entry.js?b=1"') >= 0, "script tag");
-eq(html.indexOf('src="fulfillment-daily-entry.js?b=1"') > html.indexOf('src="app.js?b='), "loads after app");
+eq(html.indexOf('src="fulfillment-daily-entry.js?b=2"') >= 0, "script tag");
+eq(html.indexOf('src="fulfillment-daily-entry.js?b=2"') > html.indexOf('src="app.js?b='), "loads after app");
+eq(src.indexOf("Las mismas palabras") < 0, "formula hint is gone");
+eq(src.indexOf("Etiquetas procesadas hoy") >= 0 && src.indexOf("¿Qué no salió hoy?") >= 0, "spanish labels");
+eq(src.indexOf("Fecha estimada de envío") >= 0 && src.indexOf("Conteo de Lenny (paquetes en el edificio)") >= 0, "spanish ship and lenny");
+eq(src.indexOf("Tarimas enviadas") >= 0 && src.indexOf("Falta producto") >= 0, "spanish pallets and reason");
+var noscan = read("ecom-noscan.js");
+eq(noscan.indexOf(">No-scan labels<") < 0 && noscan.indexOf('tx("title")') >= 0, "no-scan nav follows the language");
 eq(sw.indexOf('"./fulfillment-daily-entry.js"') >= 0, "service worker caches the module");
 eq(db.indexOf("labels_start: fdNum") >= 0 && db.indexOf("pending_batches: fdJson") >= 0, "cache keeps the new columns when they exist");
 eq(db.indexOf("saveFulfillmentDaily") >= 0 && db.indexOf('notes: rec.notes || ""') >= 0, "existing notes save stays");
@@ -133,6 +139,58 @@ eq(API.planNoscan({ user: { id: "u", email: "fulfillment@smackinsnacks.com" } },
 eq(API.columnMissing({ message: "Could not find the 'labels_start' column of 'fulfillment_daily' in the schema cache" }) === true, "missing column is detected");
 eq(API.columnMissing({ code: "PGRST204" }) === true, "schema cache code");
 eq(API.columnMissing({ message: "permission denied" }) === false, "other errors are not a missing column");
+
+var reasonsEs = {
+  shortage: "Falta producto",
+  out: "Sabor agotado",
+  address: "Problema de dirección",
+  cancelled: "Cancelada / etiqueta anulada",
+  pickup: "Esperando recolección",
+  calendar: "Calendario pendiente",
+  reprint: "Reimpresión",
+  other: "Otro"
+};
+Object.keys(reasonsEs).forEach(function (id) {
+  eq(API.reasonLabel(id, "es") === reasonsEs[id], "es reason " + id);
+  eq(API.reasonLabel(id, "en") === API.reasonText({ reason: id, flavor: "", note: "", calendar: "" }), "en reason stays Jesus's words " + id);
+});
+
+var calRows = API.blankEntry();
+calRows.start = 166;
+calRows.received = 689;
+calRows.processed = 502;
+calRows.employees = 3;
+calRows.pallets.G = 2;
+calRows.pallets.DHL = 3;
+calRows.pallets.UPS = 1;
+calRows.pending = [
+  { batch: "", qty: 24, reason: "calendar", calendar: "12-Day", flavor: "", note: "", expected_ship: "" },
+  { batch: "", qty: 62, reason: "calendar", calendar: "24-Day", flavor: "", note: "", expected_ship: "" }
+];
+eq(API.composeReport(calRows) === DEC14, "calendar rows use his calendar wording\n" + API.composeReport(calRows));
+eq(API.composeReport(calRows).indexOf("Pending Labels (On Hold)") < 0, "calendar rows are not hold lines");
+var calPayload = API.columnPayload(calRows);
+eq(calPayload.calendar_pending["12-Day Calendar"] === 24 && calPayload.calendar_pending["24-Day Calendar"] === 62 && calPayload.calendar_pending.total === 86, "calendar_pending comes from the rows");
+
+var oldDay = API.fromColumns({
+  labels_start: 166,
+  labels_received: 689,
+  labels_processed: 502,
+  labels_left: 353,
+  employees: 3,
+  pallets: { G: 2, DHL: 3, UPS: 1 },
+  calendar_pending: { "12-Day Calendar": 24, "24-Day Calendar": 62, "Calendar Mix": null, total: 86 },
+  pending_batches: [{ batch: "107845", qty: 2, reason: "shortage", flavor: "", note: "", expected_ship: "2026-12-18" }],
+  in_building_count: 14
+});
+eq(oldDay.pending.filter(function (p) { return p.reason === "calendar" && p.calendar === "12-Day" && p.qty === 24; }).length === 1, "old calendar_pending becomes a 12-Day row");
+eq(oldDay.pending.filter(function (p) { return p.reason === "calendar" && p.calendar === "24-Day" && p.qty === 62; }).length === 1, "old calendar_pending becomes a 24-Day row");
+eq(oldDay.pending.filter(function (p) { return p.batch === "107845" && p.reason === "shortage"; }).length === 1, "old hold row stays");
+var oldText = API.composeReport(oldDay);
+eq(oldText.indexOf("12-Day Calendar: 24") >= 0 && oldText.indexOf("24-Day Calendar: 62") >= 0 && oldText.indexOf("Pending: Batch 107845") >= 0, "old day still composes");
+var reloaded = API.fromColumns(API.columnPayload(oldDay));
+eq(reloaded.pending.filter(function (p) { return p.reason === "calendar"; }).length === 2, "saving the rows does not duplicate calendars");
+eq(API.composeReport(reloaded) === oldText, "reloaded old day matches");
 
 var withNote = API.notesForSave(entry, "Called out at 2.", false, true);
 eq(withNote.indexOf("Notes:\nCalled out at 2.") >= 0 && withNote.indexOf("E-Commerce Daily Report") === 0, "optional notes stay under the report");
