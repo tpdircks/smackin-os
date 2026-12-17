@@ -2324,6 +2324,15 @@
     const s = String(name == null ? "" : name).trim();
     return !s || s.toLowerCase() === "unknown";
   }
+  function poNumberBlock(value) {
+    if (!window.POCOMBO || typeof POCOMBO.saveBlock !== "function") return "";
+    try { return POCOMBO.saveBlock(value) || ""; }
+    catch (e) { return ""; }
+  }
+  function poComboField(id, value) {
+    if (window.POCOMBO && typeof POCOMBO.fieldHtml === "function") return POCOMBO.fieldHtml({ id: id, value: value == null ? "" : value });
+    return '<input id="' + id + '" autocomplete="off" value="' + esc(value == null ? "" : value) + '" oninput="UI.recvInvoiceTyped()">';
+  }
   function supplierListMarkup(listId) {
     let names = [];
     if (window.RECVSOP && typeof RECVSOP.supplierChoices === "function") {
@@ -2448,7 +2457,7 @@
       (recvFile ? '<p class="hint">&#128206; ' + esc(recvFile.name) + ' <button class="ghost sm" onclick="UI.rlClear()">' + L("spoCancel") + '</button></p>' : '') +
       '<div class="row"><div><label>' + L("rlDate") + '</label><input id="rl-date" type="date" value="' + (ed.recv_date ? String(ed.recv_date).slice(0, 10) : today) + '"></div>' +
       supplierField({ which: "rl", id: "rl-supplier", listId: "dl-rl-sup", msgId: "rl-sup-msg", labelKey: "rlSupplier", value: ed.supplier }) +
-      '<div><label>' + L("rlPO") + ' <span class="muted">' + L("rOptional") + '</span></label><input id="rl-po" autocomplete="off" value="' + av(ed.po_num) + '" oninput="UI.recvInvoiceTyped()"></div></div>' +
+      '<div><label>' + L("rlPO") + ' <span class="muted">' + L("rOptional") + '</span></label>' + poComboField("rl-po", ed.po_num) + '</div></div>' +
       '<div class="row"><div><label>' + L("rTransport") + ' <span class="muted">' + L("rOptional") + '</span></label><input id="rl-transport" autocomplete="off" placeholder="BOL-..." value="' + av(ed.transport_ref) + '"></div>' +
       '<div><label><input id="rl-inv-pending" type="checkbox"' + (invoicePendingOn(ed.invoice_pending, ed.po_num) ? " checked" : "") + (String(ed.po_num || "").trim() ? " disabled" : "") + '> ' + L("rInvPending") + '</label><p class="hint" style="margin:4px 0 0">' + L("rInvPendingHint") + '</p></div></div>' +
       '<div class="row"><div><label>' + L("rlCarrier") + '</label><select id="rl-carrier"><option value=""' + (!ed.carrier ? ' selected' : '') + '></option>' + selOpt(SHIP_CARRIERS, ed.carrier, "") + '</select></div>' +
@@ -2530,7 +2539,7 @@
       '<div><label>' + L("rPallets") + ' <span class="muted">(opt.)</span></label><input id="r-pal" type="number" min="0" step="0.1" placeholder="0" value="' + av(k.pal) + '"></div>' +
       '<div><label>' + L("lot") + ' <span class="muted">(opt.)</span></label><input id="r-lot" autocomplete="off" placeholder="LOT-0701" value="' + av(k.lot) + '"></div></div>' +
       '<div class="row">' + supplierField({ which: "r", id: "r-sup", listId: "dl-r-sup", msgId: "r-sup-msg", labelKey: "rSupplier", value: k.sup }) +
-      '<div><label>' + L("rInvoice") + ' <span class="muted">' + L("rOptional") + '</span></label><input id="r-inv" autocomplete="off" placeholder="INV-..." value="' + av(k.inv) + '" oninput="UI.recvInvoiceTyped()"></div>' +
+      '<div><label>' + L("rInvoice") + ' <span class="muted">' + L("rOptional") + '</span></label>' + poComboField("r-inv", k.inv) + '</div>' +
       '<div><label>' + L("rCategory") + '</label><select id="r-cat"><option value=""></option>' + selOpts(DB.recvCategories, k.cat) + '</select></div></div>' +
       '<div class="row"><div><label>' + L("rTransport") + ' <span class="muted">' + L("rOptional") + '</span></label><input id="r-transport" autocomplete="off" placeholder="BOL-..." value="' + av(k.transport) + '"></div>' +
       '<div><label><input id="r-inv-pending" type="checkbox"' + (invoicePendingOn(k.invPending, k.inv) ? " checked" : "") + (String(k.inv || "").trim() ? " disabled" : "") + '> ' + L("rInvPending") + '</label><p class="hint" style="margin:4px 0 0">' + L("rInvPendingHint") + '</p></div></div>' +
@@ -5580,7 +5589,12 @@
         msg.hidden = !bad;
         msg.textContent = bad ? L("rSupNeed") : "";
       }
-      if (btn) btn.disabled = !!bad;
+      var poEl = $(which === "rl" ? "rl-po" : "r-inv");
+      var poBlocked = false;
+      if (poEl && window.POCOMBO && typeof POCOMBO.saveBlock === "function") {
+        try { poBlocked = !!POCOMBO.saveBlock(poEl.value); } catch (e) {}
+      }
+      if (btn) btn.disabled = !!bad || poBlocked;
     },
     recvInvoiceTyped() {
       const inv = $("r-inv") || $("rl-po");
@@ -5624,6 +5638,8 @@
           UI.recvSupplierWatch("r");
           return toast(L("rSupNeed"), 6000);
         }
+        const poBlock = poNumberBlock(meta.invoice);
+        if (poBlock) return toast(poBlock, 7000);
         if (loc && !validLoc(loc)) return toast(L("badloc"), 4000);
         if (loc && BLOCKED_SLOTS.has(loc)) return toast("⛔ " + L("locBlocked"), 4000);
         let it;
@@ -6274,6 +6290,8 @@
           UI.recvSupplierWatch("rl");
           return toast(L("rSupNeed"), 6000);
         }
+        const poBlock = poNumberBlock(snap.po_num);
+        if (poBlock) return toast(poBlock, 7000);
         const by = snap._op || opVal();
         let rec = { recv_date: snap.recv_date, supplier: supplier, po_num: snap.po_num,
           transport_ref: snap.transport_ref, invoice_pending: snap.invoice_pending,
@@ -7223,6 +7241,7 @@
     const body = (map[active] || viewHome)();
     fdSkipCapture = false;
     $("view").innerHTML = alertStrip(active) + dbar + body;
+    try { if (window.POCOMBO && typeof POCOMBO.wire === "function") POCOMBO.wire($("view")); } catch (e) {}
     $("modeBadge").textContent = DB.mode === "cloud" ? L("cloud") : L("localmode");
     $("modeBadge").className = "modebadge " + (DB.mode === "cloud" ? "ok" : "low");
     try { wireSortable(); } catch (e) {}

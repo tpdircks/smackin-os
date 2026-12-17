@@ -157,11 +157,11 @@ eq(app.indexOf("shipHtml(") >= 0 && app.indexOf("shipPdfLines(") >= 0, "screen a
 eq(app.indexOf("poShipPick") >= 0, "previous ship-to fills the textarea");
 eq(po.indexOf("pdfLines") >= 0, "downloaded PO pdf uses the line helper");
 eq(rel.indexOf('shipArea("ship_to"') >= 0 && rel.indexOf("labeledLines") >= 0 && rel.indexOf("shipCell") >= 0, "trailer release edits and prints lines");
-eq(html.indexOf('src="ship-lines.js?b=1"') >= 0 && html.indexOf('src="app.js?b=234"') > html.indexOf("ship-lines.js"), "app cache bust and helper load first");
+eq(html.indexOf('src="ship-lines.js?b=1"') >= 0 && html.indexOf('src="app.js?b=235"') > html.indexOf("ship-lines.js"), "app cache bust and helper load first");
 eq(html.indexOf('src="po-format.js?b=4"') >= 0 && html.indexOf('src="outbound-release.js?b=4"') >= 0, "print scripts busted");
-eq(sw.indexOf('const CACHE = "smackin-inv-v359"') >= 0 && sw.indexOf('"./ship-lines.js"') >= 0, "service worker cache");
-eq(read("build-id.txt").trim() === "smackin-inv-v359", "build id");
-eq(html.indexOf('var EMBEDDED = "smackin-inv-v359"') >= 0 && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v359"') >= 0, "embedded build");
+eq(sw.indexOf('const CACHE = "smackin-inv-v360"') >= 0 && sw.indexOf('"./ship-lines.js"') >= 0, "service worker cache");
+eq(read("build-id.txt").trim() === "smackin-inv-v360", "build id");
+eq(html.indexOf('var EMBEDDED = "smackin-inv-v360"') >= 0 && read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v360"') >= 0, "embedded build");
 eq(db.indexOf('ship_to: rec.ship_to || ""') >= 0 && db.indexOf("address: rec.address || \"\"") >= 0, "stored in the existing text columns");
 eq(read("ship-lines.js").indexOf("supabase") < 0 && read("ship-lines.js").indexOf(".from(") < 0, "helper does not touch the database");
 

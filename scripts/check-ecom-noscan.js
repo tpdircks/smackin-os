@@ -23,7 +23,7 @@ eq(src.indexOf("ordersecom") >= 0, "link from e-commerce orders");
 eq(src.indexOf(".insert(") < 0 && src.indexOf(".delete(") < 0 && src.indexOf(".upsert(") < 0, "no insert delete or upsert");
 eq(src.indexOf("Today's report is not loaded yet") >= 0, "stale banner copy");
 eq(html.indexOf('src="ecom-noscan.js?b=3"') >= 0, "script tag");
-eq(sw.indexOf('"./ecom-noscan.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v359"') >= 0, "service worker");
+eq(sw.indexOf('"./ecom-noscan.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v360"') >= 0, "service worker");
 eq(read("simple-nav.js").indexOf('"ens-nav"') >= 0, "menu name");
 
 eq(API.bizDaysSince("2026-12-08", "2026-12-09") === 1, "Tue to Wed is one business day");

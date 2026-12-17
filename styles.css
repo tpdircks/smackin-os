@@ -389,3 +389,20 @@ body.boardmode main{max-width:none;padding:0;min-width:0}
 .boardpickbtn:hover{background:#0080D6}
 .boardpickhint{font-size:1.1vw;opacity:.65;max-width:50vw}
 @media (max-width:900px){.boardzones{flex-direction:column}.board-side{flex:none}}
+/* PO combobox on Receive and the Receiving Log */
+.pocb{position:relative}
+.pocb-pop{position:absolute;z-index:40;left:0;right:0;top:calc(100% - 2px);background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 28px rgba(4,34,59,.18);max-height:min(280px,50vh);overflow:auto}
+.pocb-pop[hidden]{display:none}
+.pocb-list{list-style:none;margin:0;padding:0}
+.pocb-opt{display:block;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:8px 10px;min-height:44px;cursor:pointer;font:inherit;color:inherit}
+.pocb-opt.is-active,.pocb-opt:hover{background:var(--light)}
+.pocb-po{font-weight:800;color:var(--navy)}
+.pocb-meta{font-size:12px;color:#556;margin-top:2px}
+.pocb-empty{padding:10px;color:#667;font-size:13px}
+.pocb-hint{font-size:12px;margin:4px 0 0;line-height:1.35}
+.pocb-hint:empty{display:none}
+.pocb-hint.match{color:#1d5631}
+.pocb-hint.warn{color:#7a4d05}
+.pocb-hint.bad{color:#7d1b12}
+.pocb-anyway{width:auto;margin-top:6px}
+.pocb-anyway[hidden]{display:none}
