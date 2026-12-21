@@ -88,12 +88,12 @@ DB.init().then(function () {
 
   var html = read("index.html");
   var sw = read("service-worker.js");
-  eq(read("build-id.txt").trim() === "smackin-inv-v360", "build id");
-  eq(sw.indexOf('const CACHE = "smackin-inv-v360"') >= 0, "cache bump");
-  eq(html.indexOf('var EMBEDDED = "smackin-inv-v360"') >= 0, "index embedded");
-  eq(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v360"') >= 0, "escape embedded");
+  eq(read("build-id.txt").trim() === "smackin-inv-v362", "build id");
+  eq(sw.indexOf('const CACHE = "smackin-inv-v362"') >= 0, "cache bump");
+  eq(html.indexOf('var EMBEDDED = "smackin-inv-v362"') >= 0, "index embedded");
+  eq(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v362"') >= 0, "escape embedded");
   eq(html.indexOf('src="db.js?b=118"') >= 0, "db cache bust");
-  eq(html.indexOf("sw-escape.js?b=60") >= 0, "escape cache bust");
+  eq(html.indexOf("sw-escape.js?b=62") >= 0, "escape cache bust");
   eq(read("supabase/functions/sps-sync/index.js").indexOf('Deno.env.get("SPS_FOLDER") || "out"') >= 0, "folder default is out");
 
   if (fail.length) {

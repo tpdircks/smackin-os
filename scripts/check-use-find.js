@@ -85,8 +85,8 @@ assert(trace.indexOf("\u2014") < 0 && trace.indexOf("\u2013") < 0, "no dash char
 var html = read("index.html");
 var sw = read("service-worker.js");
 assert(html.indexOf('src="trace.js?b=30"') >= 0, "trace cache bust");
-assert(sw.indexOf('const CACHE = "smackin-inv-v360"') >= 0, "cache");
-assert(read("build-id.txt").trim() === "smackin-inv-v360", "build id");
+assert(sw.indexOf('const CACHE = "smackin-inv-v362"') >= 0, "cache");
+assert(read("build-id.txt").trim() === "smackin-inv-v362", "build id");
 
 function serve() {
   var http = require("http");
