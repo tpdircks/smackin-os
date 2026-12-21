@@ -65,8 +65,8 @@ var html = read("index.html");
 var sw = read("service-worker.js");
 eq(html.indexOf('src="cashew-ship.js?b=1"') > 0 && html.indexOf('src="cashew-ship.js?b=1"') < html.indexOf('src="db.js?b=118"'), "cashew-ship loads before db.js");
 eq(html.indexOf('src="inv-lot-plan.js?b=6"') > 0, "lot plan cache bust");
-eq(sw.indexOf('"./cashew-ship.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v360"') >= 0, "service worker caches the module");
-eq(read("build-id.txt").trim() === "smackin-inv-v360", "build id");
+eq(sw.indexOf('"./cashew-ship.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v361"') >= 0, "service worker caches the module");
+eq(read("build-id.txt").trim() === "smackin-inv-v361", "build id");
 eq(read("inv-lot-plan.js").indexOf("var CASHEW_STOCK") < 0, "Nov 6 cashew sheet is gone");
 
 if (failed) {

@@ -16,12 +16,12 @@ var app = read("app.js");
 var html = read("index.html");
 var sw = read("service-worker.js");
 
-eq(sw.indexOf('const CACHE = "smackin-inv-v360"') >= 0, "cache bump");
+eq(sw.indexOf('const CACHE = "smackin-inv-v361"') >= 0, "cache bump");
 eq(html.indexOf("receiving-sop.js?b=11") >= 0, "sop cache bust");
 eq(html.indexOf("services.js?b=4") >= 0, "services cache bust");
 eq(html.indexOf("raw-coa.js?b=9") >= 0, "coa script kept");
 eq(html.indexOf("coa-docs.js?b=2") >= 0, "coa file script");
-eq(html.indexOf("dept-homes.js?b=49") >= 0, "dept homes cache bust");
+eq(html.indexOf("dept-homes.js?b=50") >= 0, "dept homes cache bust");
 var homes = read("dept-homes.js");
 var services = read("services.js");
 var recvAt = homes.indexOf('id: "recv"');

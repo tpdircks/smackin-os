@@ -58,6 +58,7 @@
     launch: { en: "New product launches", es: "Lanzamientos", pt: "Lancamentos" },
     "btr-nav": { en: "Batch record", es: "Registro de lote", pt: "Registro de lote" },
     "mfg-hist-nav": { en: "Production history", es: "Historial de produccion", pt: "Historico de producao" },
+    "dmd-rpt-nav": { en: "Demand Report", es: "Reporte de demanda", pt: "Relatorio de demanda" },
     "mfg-up-nav": { en: "Upload production file", es: "Subir archivo de produccion", pt: "Enviar arquivo de producao" },
     "sqf-nav": { en: "SQF tasks", es: "Tareas SQF", pt: "Tarefas SQF" },
     quality: { en: "CCP checks", es: "Controles CCP", pt: "Controles CCP" },

@@ -46,7 +46,7 @@ shown.forEach(function (x) { x.subs.forEach(function (t) { eq(!seen[t], "screen 
 var owners = { mixing: "mixing", recipes: "mixing", seasoning: "mixing", prodready: "mixing", pmac: "pmac", fglots: "pmac",
   ordersRetail: "ret", sps: "ret", prodlog: "ret", ordersEcom: "ecom", fulfilldaily: "ecom", trElog: "ecom", fulfillerr: "ecom", ecomdemand: "ecom",
   trShip: "outb", trailer: "outb", shiplog: "outb", shipments: "outb", orderdocs: "outb", outhub: "outb",
-  coalib: "inb", receive: "inb", returns: "inv", dash: "inv", makeplan: "demand", prodhub: "demand", hist: "demand",
+  coalib: "inb", receive: "inb", returns: "inv", dash: "inv", makeplan: "demand", demandreport: "demand", prodhub: "demand", hist: "demand",
   purchasing: "purch", expreceipts: "purch", reorder15: "purch",
   board: "home", maintenance: "maintenance", people: "people", reference: "people", rd: "rd", health: "ops", qacheck: "qa", trace: "qa",
   retailprod: "ret", ecomprod: "ecom", trUse: "ecom", batchrec: "mixing", trMix: "mixing", pmacout: "pmac", trPmac: "pmac" };
@@ -94,8 +94,8 @@ eq(src.indexOf('class="dsg-wrap"') > 0 && src.indexOf("function fitSubs") > 0 &&
 eq(src.indexOf("@media(max-width:900px){#deptbar{display:grid;grid-template-columns:repeat(6,") > 0, "narrow screens show all top tabs in a grid");
 // Versions.
 var html = read("index.html");
-eq(html.indexOf('src="dept-homes.js?b=49"') > 0 && html.indexOf('src="simple-home.js?b=6"') > 0 && html.indexOf('src="inout-hubs.js?b=5"') > 0 && html.indexOf('src="smk-viz.js?b=4"') > 0 && html.indexOf('src="sw-escape.js?b=60"') > 0, "cache bust on changed files");
-eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v360"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v360", "v335");
+eq(html.indexOf('src="dept-homes.js?b=50"') > 0 && html.indexOf('src="simple-home.js?b=6"') > 0 && html.indexOf('src="inout-hubs.js?b=5"') > 0 && html.indexOf('src="smk-viz.js?b=4"') > 0 && html.indexOf('src="sw-escape.js?b=61"') > 0, "cache bust on changed files");
+eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v361"') >= 0 && read("build-id.txt").trim() === "smackin-inv-v361", "v335");
 
 if (failed) { console.log(failed + " nav check(s) failed"); process.exit(1); }
 console.log("nav v2 ok");

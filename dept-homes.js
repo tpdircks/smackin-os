@@ -56,7 +56,7 @@
   var backRestoring = false;
   var backPressBusy = false;
   var backLeaving = false;
-  var DEMAND_TABS = { makeplan: 1, demand: 1, demandboard: 1, demandsched: 1, demandimport: 1, ecomdemand: 1, forecast: 1 };
+  var DEMAND_TABS = { makeplan: 1, demandreport: 1, demand: 1, demandboard: 1, demandsched: 1, demandimport: 1, ecomdemand: 1, forecast: 1 };
   // A department tap blurs the field before click, so remember the mid-entry
   // check from the press itself. Touch sends a later mousedown after the blur.
   var pressBusy = false;
@@ -86,7 +86,7 @@
     prodlog: "ful", fulfilldaily: "ful", flavinv: "ful", stockbuild: "ful",
     orders: "ful", ordersretail: "ful", ordersecom: "ful", orderdocs: "ful",
     shiplog: "ship",
-    demand: "demand", makeplan: "demand", demandboard: "demand", demandsched: "demand", demandimport: "demand",
+    demand: "demand", makeplan: "demand", demandreport: "demand", demandboard: "demand", demandsched: "demand", demandimport: "demand",
     ecomdemand: "demand", forecast: "demand",
     people: "people", improve: "ops", rd: "rd", log: "ops",
     reference: "people", board: "mixing", settings: "ops", history: "ops"
@@ -208,6 +208,7 @@
     daily: { go: "daily", icon: "calendar-days", title: { en: "Daily Metrics", es: "Daily Metrics", pt: "Daily Metrics" }, blurb: { en: "Retail cases and e-com labels for this week and this month, plus manufacturing. Mini buckets stay separate.", es: "Cajas retail y etiquetas e-com de esta semana y este mes, mas manufactura. Los mini buckets van aparte.", pt: "Caixas de varejo e etiquetas e-com desta semana e deste mes, mais manufatura. Mini buckets ficam separados." } },
     demand: { go: "demand", icon: "calendar-clock", title: { en: "By Department", es: "Por Departamento", pt: "Por Departamento" }, blurb: { en: "Today's build target by department.", es: "La meta de produccion de hoy por departamento.", pt: "A meta de producao de hoje por departamento." } },
     makeplan: { go: "makeplan", icon: "clipboard-list", title: { en: "Make Plan", es: "Plan de produccion", pt: "Plano de producao" }, blurb: { en: "This week's demand, on hand, and what to produce. Allen's production view.", es: "La demanda de esta semana, lo que hay en mano y que producir.", pt: "A demanda desta semana, o que ha em estoque e o que produzir." } },
+    demandreport: { fn: "demandreport", icon: "file-spreadsheet", title: { en: "Demand Report", es: "Reporte de demanda", pt: "Relatorio de demanda" }, blurb: { en: "Live demand vs on-hand. Refresh and download Excel, CSV, or PDF.", es: "Demanda en vivo contra existencias. Actualice y descargue Excel, CSV o PDF.", pt: "Demanda ao vivo contra estoque. Atualize e baixe Excel, CSV ou PDF." } },
     demandboard: { go: "demandboard", icon: "list-checks", title: { en: "Order Board", es: "Tablero de Pedidos", pt: "Painel de Pedidos" }, blurb: { en: "Open orders due to ship.", es: "Ordenes abiertas por enviar.", pt: "Pedidos abertos para enviar." } },
     demandsched: { go: "demandsched", icon: "gauge", title: { en: "Production Schedule", es: "Programa de Produccion", pt: "Programa de Producao" }, blurb: { en: "What to produce by flavor against finished bags on hand.", es: "Que producir por sabor contra bolsas terminadas en mano.", pt: "O que produzir por sabor contra sacos prontos em estoque." } },
     demandimport: { go: "demandimport", icon: "file-up", title: { en: "Import Orders", es: "Importar Pedidos", pt: "Importar Pedidos" }, blurb: { en: "Load SPS and ShipIQ exports into the demand board.", es: "Cargue exportaciones SPS y ShipIQ en el tablero de demanda.", pt: "Carregue exportacoes SPS e ShipIQ no painel de demanda." } },
@@ -254,9 +255,10 @@
       id: "demand",
       primary: "makeplan",
       actions: ["demandimport"],
-      subs: ["makeplan", "demandboard", "demand", "floor", "demandsched", "ecomdemand", "forecast"],
+      subs: ["makeplan", "demandreport", "demandboard", "demand", "floor", "demandsched", "ecomdemand", "forecast"],
       short: {
         makeplan: { en: "Make Plan", es: "Plan", pt: "Plano" },
+        demandreport: { en: "Demand Report", es: "Reporte", pt: "Relatorio" },
         floor: { en: "Now Running", es: "En marcha", pt: "Em andamento" },
         demandsched: { en: "Schedule", es: "Programa", pt: "Programa" },
         forecast: { en: "Forecast", es: "Pronostico", pt: "Previsao" }
@@ -620,7 +622,7 @@
   var NAV_TABS = [];
   function tab(id, label, icon, primary, actions, groups) { NAV_TABS.push({ id: id, label: label, icon: icon, primary: primary, actions: actions, groups: groups }); }
   tab("home", NL("Home", "Inicio", "Inicio"), "home", "desk", "", "desk today daily board");
-  tab("demand", NL("Plan", "Plan", "Plano"), "activity", "makeplan", "demandimport", "plan: makeplan demandboard demandsched forecast | run: prodhub prodorders | records: hist upload launch | more: demand floor");
+  tab("demand", NL("Plan", "Plan", "Plano"), "activity", "makeplan", "demandimport", "plan: makeplan demandreport demandboard demandsched forecast | run: prodhub prodorders | records: hist upload launch | more: demand floor");
   tab("purch", NL("Purchasing", "Compras", "Compras"), "shopping-cart", "purchasing", "", "purchasing expreceipts reorder15");
   tab("inb", NL("Inbound", "Entrada", "Entrada"), "arrow-down-to-line", "inhub", "", "inhub | dock: receive recvlog services | check: coalib quarantine | store: move");
   tab("mixing", NL("Mixing", "Mezcla", "Mistura"), "cooking-pot", "mixing", "prodorders trMix batchrec", "today: mixing prodready | supplies: seasoning reordertracker | recipes: recipes");
@@ -639,7 +641,7 @@
   // Short names on the section tabs and action cards (tool title otherwise).
   var NAV_SHORT = {
     today: NL("Week", "Semana", "Semana"), daily: NL("Daily numbers", "Numeros del dia", "Numeros do dia"), desk: NL("Big picture", "Resumen", "Visao geral"),
-    makeplan: NL("Make plan", "Plan", "Plano"), demandboard: NL("Order board", "Tablero", "Painel"), demandsched: NL("Schedule", "Programa", "Programa"), forecast: NL("Forecast", "Pronostico", "Previsao"),
+    makeplan: NL("Make plan", "Plan", "Plano"), demandreport: NL("Demand report", "Reporte", "Relatorio"), demandboard: NL("Order board", "Tablero", "Painel"), demandsched: NL("Schedule", "Programa", "Programa"), forecast: NL("Forecast", "Pronostico", "Previsao"),
     prodhub: NL("Production steps", "Pasos de produccion", "Etapas de producao"), hist: NL("History", "Historial", "Historico"), upload: NL("Upload file", "Subir archivo", "Enviar arquivo"),
     launch: NL("New launches", "Lanzamientos", "Lancamentos"), demand: NL("By department", "Por departamento", "Por departamento"), floor: NL("Now running", "En marcha", "Em andamento"),
     demandimport: NL("Import orders", "Importar ordenes", "Importar pedidos"),
@@ -668,7 +670,7 @@
   var NAV_INTRO = {
     ret: NL("Retail orders, the SPS feed, and retail pallets.", "Ordenes retail, SPS y paletas retail.", "Pedidos de varejo, SPS e paletes de varejo."),
     ecom: NL("E-commerce orders, the daily log, lots, and errors.", "Ordenes e-commerce, diario, lotes y errores.", "Pedidos e-commerce, diario, lotes e erros."),
-    demand: NL("Make plan, order board, schedule, and production records.", "Plan, tablero, programa y registros de produccion.", "Plano, painel, programa e registros de producao."),
+    demand: NL("Make plan, demand report, order board, schedule, and production records.", "Plan, reporte de demanda, tablero, programa y registros de produccion.", "Plano, relatorio de demanda, painel, programa e registros de producao."),
     purch: NL("Supplier POs, what is due in, and the 1.5oz reorder.", "OC de proveedor, lo que llega y la reorden 1.5oz.", "OCs de fornecedor, o que chega e a reposicao 1.5oz."),
     inb: NL("Receive at the dock, check the COA, then put it away.", "Reciba en el muelle, revise el COA y luego guardelo.", "Receba no cais, confira o COA e depois guarde."),
     maintenance: NL("Requests, repairs, and projects.", "Solicitudes, reparaciones y proyectos.", "Pedidos, reparos e projetos."),
@@ -924,6 +926,7 @@
     if (fn === "today" && window.SIMPLE_HOME && typeof SIMPLE_HOME.open === "function") { SIMPLE_HOME.open("home"); return; }
     if (fn === "prodhub" && window.SIMPLE_HOME && typeof SIMPLE_HOME.open === "function") { SIMPLE_HOME.open("prod"); return; }
     if (fn === "svc" && window.SERVICES && typeof SERVICES.open === "function") { SERVICES.open(); return; }
+    if (fn === "demandreport" && window.DEMANDREPORT && typeof DEMANDREPORT.open === "function") { DEMANDREPORT.open(); return; }
     if (fn === "hist" && window.MFGHIST && typeof MFGHIST.open === "function") { MFGHIST.open(); return; }
     if (fn === "up" && window.MFGUPLOAD && typeof MFGUPLOAD.open === "function") { MFGUPLOAD.open(); return; }
     if (fn === "sps" && window.SPSFEED && typeof SPSFEED.open === "function") { SPSFEED.open(); return; }
