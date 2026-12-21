@@ -32,7 +32,12 @@
   var open = false;
   var asOf = null;
   var lastReport = null;
+  var liveFresh = null;
   var ui = { shortagesOnly: false, pack: "", channel: "", q: "", orderQ: "" };
+  var STALE_HOURS = 4;
+  var STALE_RED_HOURS = 8;
+  var BIZ_START = 6;
+  var BIZ_END = 18;
 
   function num(v) {
     var n = Number(v);
@@ -90,6 +95,95 @@
   function stampLocal(d) {
     d = d || new Date();
     try { return d.toLocaleString(); } catch (e) { return String(d); }
+  }
+  function parseStamp(v) {
+    if (!v) return null;
+    var d = v instanceof Date ? v : new Date(v);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function maxStamp(rows, fields) {
+    var best = null;
+    (rows || []).forEach(function (row) {
+      if (!row) return;
+      (fields || []).forEach(function (f) {
+        var d = parseStamp(row[f]);
+        if (d && (!best || d.getTime() > best.getTime())) best = d;
+      });
+    });
+    return best ? best.toISOString() : "";
+  }
+  function denverParts(d) {
+    d = d || new Date();
+    try {
+      var parts = {};
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Denver", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).formatToParts(d).forEach(function (p) { parts[p.type] = p.value; });
+      return { weekday: parts.weekday || "", hour: parseInt(parts.hour, 10) || 0 };
+    } catch (e) {
+      return { weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()], hour: d.getHours() };
+    }
+  }
+  function isBusinessHours(now) {
+    var p = denverParts(now || new Date());
+    if (p.weekday === "Sat" || p.weekday === "Sun") return false;
+    return p.hour >= BIZ_START && p.hour < BIZ_END;
+  }
+  function ageHours(iso, now) {
+    var d = parseStamp(iso);
+    if (!d) return Infinity;
+    return ((now || new Date()).getTime() - d.getTime()) / 3600000;
+  }
+  function staleLevel(iso, now, watch) {
+    if (!watch) return "";
+    now = now || new Date();
+    if (!isBusinessHours(now)) return "";
+    var h = ageHours(iso, now);
+    if (h <= STALE_HOURS) return "";
+    if (!isFinite(h) || h > STALE_RED_HOURS) return "red";
+    return "amber";
+  }
+  function sourceFresh(key, label, field, iso, now, watch) {
+    var level = staleLevel(iso, now, watch);
+    return {
+      key: key,
+      label: label,
+      field: field,
+      at: iso || "",
+      display: iso ? stampMountain(parseStamp(iso)) : "No timestamp",
+      stale: !!level,
+      level: level
+    };
+  }
+  function freshnessFromRows(ctx) {
+    ctx = ctx || {};
+    var now = ctx.now || new Date();
+    var live = ctx.liveFresh || liveFresh || {};
+    var stockAt = live.stock || maxStamp(ctx.stock, ["updated_at"]);
+    var ordersAt = live.orders || maxStamp(ctx.orders, ["created_at"]);
+    var demandAt = live.demand_lines || maxStamp(ctx.lines, ["created_at"]);
+    var prodAt = live.production_days || maxStamp(ctx.prodDays, ["updated_at", "created_at"]);
+    var sources = [
+      sourceFresh("stock", "Stock", "MAX(updated_at)", stockAt, now, true),
+      sourceFresh("demand_lines", "Demand lines", "MAX(created_at)", demandAt, now, true),
+      sourceFresh("orders", "Orders", "MAX(created_at)", ordersAt, now, false),
+      sourceFresh("production_days", "Production days", "MAX(updated_at)", prodAt, now, false)
+    ];
+    var stale = sources.filter(function (s) { return s.stale; });
+    return {
+      now: now,
+      businessHours: isBusinessHours(now),
+      sources: sources,
+      stale: stale,
+      anyStale: stale.length > 0,
+      worst: stale.some(function (s) { return s.level === "red"; }) ? "red" : (stale.length ? "amber" : "")
+    };
+  }
+  function freshnessLines(fresh) {
+    fresh = fresh || { sources: [] };
+    return (fresh.sources || []).map(function (s) {
+      return s.label + " " + s.field + ": " + s.display + (s.stale ? "  STALE" : "");
+    });
   }
   function denverISO(d) {
     try {
@@ -294,6 +388,7 @@
       orders: call("orders", []),
       dtFinished: call("dtFinished", []),
       ecomDemand: call("ecomDemand", []),
+      prodDays: call("prodDays", []),
       mode: DB.mode || "local"
     };
   }
@@ -466,7 +561,15 @@
         needed: round3(totNeeded),
         shortSkus: shortN,
         openOrders: openOrders
-      }
+      },
+      freshness: freshnessFromRows({
+        now: ctx.now || new Date(),
+        stock: stock,
+        orders: ctx.orders,
+        lines: ctx.lines,
+        prodDays: ctx.prodDays,
+        liveFresh: ctx.liveFresh
+      })
     };
   }
 
@@ -481,8 +584,47 @@
       shipping: db.shippingLog,
       orders: db.orders,
       dtFinished: db.dtFinished,
+      prodDays: db.prodDays,
       mode: db.mode,
+      liveFresh: liveFresh,
       mapRow: root.ECOM && root.ECOM.mapRow
+    });
+  }
+
+  function cloudClient() {
+    var cfg = root.SMACKIN_CONFIG || {};
+    if (!(root.DB && root.DB.mode === "cloud" && root.supabase && cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY)) return null;
+    try { return root.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY); } catch (e) { return null; }
+  }
+  function latestCol(client, table, col) {
+    return client.from(table).select(col).order(col, { ascending: false, nullsFirst: false }).limit(1)
+      .then(function (r) {
+        if (r && r.error) throw new Error(r.error.message || ("could not read " + table));
+        var row = r && r.data && r.data[0];
+        return row && row[col] ? String(row[col]) : "";
+      });
+  }
+  function fetchLiveFreshness() {
+    var client = cloudClient();
+    if (!client) {
+      liveFresh = null;
+      return Promise.resolve(null);
+    }
+    return Promise.all([
+      latestCol(client, "stock", "updated_at").catch(function () { return ""; }),
+      latestCol(client, "orders", "created_at").catch(function () { return ""; }),
+      latestCol(client, "demand_lines", "created_at").catch(function () { return ""; }),
+      latestCol(client, "production_days", "updated_at").catch(function () {
+        return latestCol(client, "production_days", "created_at").catch(function () { return ""; });
+      })
+    ]).then(function (vals) {
+      liveFresh = {
+        stock: vals[0] || "",
+        orders: vals[1] || "",
+        demand_lines: vals[2] || "",
+        production_days: vals[3] || ""
+      };
+      return liveFresh;
     });
   }
 
@@ -560,10 +702,16 @@
     filtered.skuRows.forEach(function (r) {
       sum.push([r.code, r.flavor, r.format, r.onHand, r.demand, r.demandCases, r.net, r.needed, r.needed > 0 ? "Short" : "Covered", (r.partners || []).join("; ")]);
     });
+    var fresh = report.freshness || freshnessFromRows({ now: report.asOf });
     var kpi = [
       ["Smackin Demand Report"],
       ["As of (Mountain Time)", stampMountain(report.asOf)],
       ["As of (local)", stampLocal(report.asOf)],
+      ["Data Freshness", fresh.anyStale ? "STALE: stock or demand lines are more than 4 hours old during business hours" : "Current"],
+      ["Stock MAX(updated_at)", (fresh.sources[0] && fresh.sources[0].display) || ""],
+      ["Demand lines MAX(created_at)", (fresh.sources[1] && fresh.sources[1].display) || ""],
+      ["Orders MAX(created_at)", (fresh.sources[2] && fresh.sources[2].display) || ""],
+      ["Production days MAX(updated_at)", (fresh.sources[3] && fresh.sources[3].display) || ""],
       ["Total open demand bags", report.kpis.demandBags],
       ["Total open demand cases", report.kpis.demandCases],
       ["Total on-hand bags (demanded SKUs)", report.kpis.onHand],
@@ -604,7 +752,20 @@
     doc.setFontSize(9);
     doc.setTextColor(80);
     doc.text("As of " + stampMountain(report.asOf) + "  |  Local " + stampLocal(report.asOf), 36, y);
-    y += 18;
+    y += 14;
+    var fresh = report.freshness || freshnessFromRows({ now: report.asOf });
+    doc.setFont("helvetica", "bold");
+    if (fresh.anyStale) doc.setTextColor(fresh.worst === "red" ? 181 : 180, fresh.worst === "red" ? 32 : 90, fresh.worst === "red" ? 36 : 10);
+    else doc.setTextColor(20);
+    doc.text("Data Freshness" + (fresh.anyStale ? "  STALE" : ""), 36, y);
+    y += 12;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    freshnessLines(fresh).forEach(function (line) {
+      doc.text(String(line).slice(0, 110), 36, y);
+      y += 11;
+    });
+    y += 6;
     doc.setTextColor(20);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9);
@@ -666,6 +827,17 @@
     s.id = "dmd-rpt-style";
     s.textContent = [
       ".dmd-rpt .dmd-asof{font-size:13px;color:#5b6675;margin:4px 0 10px}",
+      ".dmd-fresh{border:1px solid #d7dde6;border-radius:10px;padding:10px 12px;margin:0 0 12px;background:#f7fafc}",
+      ".dmd-fresh.amber{background:#FFF6E9;border-color:#E08A1E}",
+      ".dmd-fresh.red{background:#FBE3E0;border-color:#B52024}",
+      ".dmd-fresh h3{margin:0 0 8px;font-size:14px}",
+      ".dmd-fresh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}",
+      ".dmd-fresh-item{background:#fff;border:1px solid #e5e9f0;border-radius:8px;padding:8px 10px}",
+      ".dmd-fresh-item .src{font-size:11px;font-weight:700;color:#5b6675;text-transform:uppercase;letter-spacing:.4px}",
+      ".dmd-fresh-item .when{font-size:13px;font-weight:700;margin-top:2px}",
+      ".dmd-stale{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:800;color:#fff}",
+      ".dmd-stale.amber{background:#E08A1E}",
+      ".dmd-stale.red{background:#B52024}",
       ".dmd-rpt .dmd-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}",
       ".dmd-rpt .dmd-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0 12px}",
       ".dmd-rpt .dmd-filters label{display:block;font-size:12px;font-weight:600;margin-bottom:3px}",
@@ -726,8 +898,18 @@
         "</td><td>" + esc(o.skuSummary) + "</td></tr>";
     }).join("") : '<tr><td colspan="7" class="muted">No open orders match these filters.</td></tr>';
 
+    var fresh = report.freshness || freshnessFromRows({ now: asOf });
+    var freshHtml = '<div class="dmd-fresh' + (fresh.worst ? " " + fresh.worst : "") + '" id="dmd-rpt-fresh">' +
+      "<h3>Data Freshness" + (fresh.anyStale ? ' <span class="dmd-stale ' + esc(fresh.worst) + '">Stale</span>' : "") + "</h3>" +
+      '<p class="hint" style="margin:0 0 8px">Latest live table times in Mountain Time. During weekday business hours (6:00 AM to 6:00 PM MT), Stock or Demand lines older than 4 hours show Stale.</p>' +
+      '<div class="dmd-fresh-grid">' + (fresh.sources || []).map(function (s) {
+        return '<div class="dmd-fresh-item"><div class="src">' + esc(s.label) + " · " + esc(s.field) + "</div>" +
+          '<div class="when">' + esc(s.display) + (s.stale ? ' <span class="dmd-stale ' + esc(s.level) + '">Stale</span>' : "") + "</div></div>";
+      }).join("") + "</div></div>";
+
     host.setAttribute("data-dmd-rpt", "1");
     host.innerHTML = '<div class="dmd-rpt" id="dmd-rpt-root">' +
+      freshHtml +
       '<div class="card"><div class="suprow"><h2 style="flex:1;margin:0">Demand Report</h2>' +
       '<button class="ghost sm" type="button" onclick="DEMANDREPORT.refresh()">Refresh Data</button></div>' +
       '<p class="hint">Live open demand vs finished on-hand. Open Plan, then Demand Report, any time. Built POs awaiting pickup stay on the order list and are left out of bags still to make.</p>' +
@@ -780,9 +962,14 @@
   function openReport() {
     open = true;
     render();
+    fetchLiveFreshness().then(function () { if (open) render(); }).catch(function () {});
   }
   function refresh() {
-    var go = function () { if (open) render(); };
+    var go = function () {
+      if (!open) return;
+      render();
+      fetchLiveFreshness().then(function () { if (open) render(); }).catch(function () {});
+    };
     if (root.DB && typeof root.DB.refresh === "function" && root.DB.mode === "cloud") {
       Promise.resolve(root.DB.refresh()).then(go).catch(function (e) {
         toast((e && e.message) || "Could not refresh");
@@ -901,6 +1088,11 @@
     lineOpen: lineOpen,
     linePack: linePack,
     onHandForSku: onHandForSku,
+    freshnessFromRows: freshnessFromRows,
+    isBusinessHours: isBusinessHours,
+    staleLevel: staleLevel,
+    maxStamp: maxStamp,
+    fetchLiveFreshness: fetchLiveFreshness,
     _ui: ui
   };
   root.DEMANDREPORT = api;

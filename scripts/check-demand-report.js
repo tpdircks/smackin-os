@@ -19,9 +19,10 @@ eq(src.indexOf("MutationObserver") >= 0, "nav uses MutationObserver");
 eq(src.indexOf("SMK_VIEW_LOCKS") >= 0, "view lock");
 eq(src.indexOf("\u2014") < 0 && src.indexOf("\u2013") < 0, "no em dash");
 eq(src.indexOf(".insert(") < 0 && src.indexOf(".update(") < 0 && src.indexOf(".delete(") < 0, "read only");
-eq(read("index.html").indexOf('demand-report.js?b=1') >= 0, "script tag");
+eq(read("index.html").indexOf('demand-report.js?b=2') >= 0, "script tag");
 eq(read("service-worker.js").indexOf("./demand-report.js") >= 0, "precached");
-eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v361"') >= 0, "cache bump");
+eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v362"') >= 0, "cache bump");
+eq(src.indexOf("Data Freshness") >= 0 && src.indexOf("MAX(updated_at)") >= 0 && src.indexOf("production_days") >= 0, "freshness strip");
 eq(read("dept-homes.js").indexOf("demandreport") >= 0, "plan tab");
 eq(read("index.html").indexOf("xlsx@0.18.5") >= 0 && read("index.html").indexOf("jspdf/2.5.1") >= 0, "cdn libs");
 
@@ -89,6 +90,39 @@ var filtered = R.applyFilters(report, { shortagesOnly: true, pack: "seed4", chan
 eq(filtered.skuRows.length === 1 && filtered.skuRows[0].flavor === "Dill Pickle", "filters shortages, size, customer, search");
 eq(R.summaryCsv(filtered.skuRows).indexOf("Dill Pickle") >= 0, "csv has flavor");
 eq(R.summaryCsv(filtered.skuRows).indexOf("Smackin") < 0, "csv is the table");
+
+eq(R.maxStamp([
+  { updated_at: "2026-12-21T16:00:00Z" },
+  { updated_at: "2026-12-21T17:30:00Z" },
+  { updated_at: "2026-12-21T15:00:00Z" }
+], ["updated_at"]) === "2026-12-21T17:30:00.000Z", "max stamp");
+
+var bizNow = new Date("2026-12-21T18:00:00Z"); // Monday 11:00 AM MT
+eq(R.isBusinessHours(bizNow) === true, "Monday 11 AM MT is business hours");
+eq(R.isBusinessHours(new Date("2026-12-20T18:00:00Z")) === false, "Sunday is not business hours");
+eq(R.staleLevel("2026-12-21T17:00:00Z", bizNow, true) === "", "one hour old is current");
+eq(R.staleLevel("2026-12-21T13:00:00Z", bizNow, true) === "amber", "five hours old is amber stale");
+eq(R.staleLevel("2026-12-21T08:00:00Z", bizNow, true) === "red", "ten hours old is red stale");
+eq(R.staleLevel("2026-12-21T08:00:00Z", new Date("2026-12-20T18:00:00Z"), true) === "", "weekend does not warn");
+eq(R.staleLevel("2026-12-21T08:00:00Z", bizNow, false) === "", "orders do not get the stale badge");
+
+var freshReport = R.compute({
+  now: bizNow,
+  today: "2026-12-21",
+  items: items,
+  stock: stock.map(function (r, i) { return Object.assign({}, r, { updated_at: i === 0 ? "2026-12-21T12:00:00Z" : "2026-12-21T11:00:00Z" }); }),
+  orders: [{ created_at: "2026-12-21T16:10:00Z" }],
+  lines: [
+    { partner: "KeHE", po: "K1", flavor: "Dill Pickle", flavor_code: "S05", bags: 2000, cases: 28, status: "Open", due_date: "12/22/2026", notes: "[[PACK:seed4]]", created_at: "2026-12-21T17:40:00Z" }
+  ],
+  prodDays: [{ updated_at: "2026-12-21T14:00:00Z" }]
+});
+eq(freshReport.freshness.sources[0].at === "2026-12-21T12:00:00.000Z", "stock max updated_at");
+eq(freshReport.freshness.sources[1].at === "2026-12-21T17:40:00.000Z", "demand max created_at");
+eq(freshReport.freshness.sources[2].display.indexOf("MT") >= 0 || freshReport.freshness.sources[2].display.indexOf("MST") >= 0 || freshReport.freshness.sources[2].display.indexOf("MDT") >= 0, "orders time in Mountain Time");
+eq(freshReport.freshness.sources[0].stale === true && freshReport.freshness.sources[0].level === "amber", "stock older than 4 hours is stale in business hours");
+eq(freshReport.freshness.sources[1].stale === false, "fresh demand lines are not stale");
+eq(freshReport.freshness.anyStale === true, "strip flags stale stock");
 
 if (failed) {
   console.error(failed + " demand report check(s) failed");
