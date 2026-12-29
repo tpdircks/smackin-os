@@ -34,11 +34,11 @@ assert(src.indexOf("not available") >= 0, "failed reads say not available");
 assert(src.indexOf("dollar_tree_finished_goods") >= 0, "probes dollar tree finished goods");
 assert(src.indexOf("getSession") >= 0, "uses a signed-in session when one exists");
 assert(sw.indexOf("./tv-board.js") >= 0, "service worker caches tv-board.js");
-assert(sw.indexOf('const CACHE = "smackin-inv-v362"') >= 0, "cache v362");
-assert(read("build-id.txt").trim() === "smackin-inv-v362", "build id");
-assert(html.indexOf('var EMBEDDED = "smackin-inv-v362"') >= 0, "index embedded");
-assert(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v362"') >= 0, "escape embedded");
-assert(html.indexOf("sw-escape.js?b=62") >= 0, "escape bust 62");
+assert(sw.indexOf('const CACHE = "smackin-inv-v363"') >= 0, "cache v363");
+assert(read("build-id.txt").trim() === "smackin-inv-v363", "build id");
+assert(html.indexOf('var EMBEDDED = "smackin-inv-v363"') >= 0, "index embedded");
+assert(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v363"') >= 0, "escape embedded");
+assert(html.indexOf("sw-escape.js?b=63") >= 0, "escape bust 63");
 
 var sandbox = {
   window: {},
