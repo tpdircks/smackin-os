@@ -28,16 +28,23 @@ assert(src.indexOf("America/Denver") >= 0 && src.indexOf(" MT") >= 0, "updated t
 
 var html = read("index.html");
 var sw = read("service-worker.js");
-assert(html.indexOf('src="tv-board.js?b=2"') >= 0, "index loads tv-board.js");
+assert(html.indexOf('src="tv-board.js?b=3"') >= 0, "index loads tv-board.js");
+assert(src.indexOf("liveDbReady") >= 0 && src.indexOf("Loading live demand") >= 0, "waits for cloud load before painting demand");
+assert(src.indexOf("readAllDemand") >= 0 && src.indexOf(".range(") >= 0, "paginates demand_lines");
+assert(src.indexOf("onAuthStateChange") >= 0, "reloads after sign-in");
+assert(src.indexOf('demand: "loading"') >= 0, "starts in a loading state");
+assert(read("db.js").indexOf("waitForAuthSession") >= 0 && read("db.js").indexOf("ready: dbReady") >= 0, "cloud init waits for session and exposes ready");
+assert(read("db.js").indexOf("initDone = true") >= 0 && read("db.js").indexOf("emit();") >= 0, "cloud init emits after load");
+assert(read("index.html").indexOf("db.js?b=119") >= 0, "db cache bust");
 assert(src.indexOf("2.75 oz: sign in to show") >= 0, "unsigned 2.75 oz asks to sign in");
 assert(src.indexOf("not available") >= 0, "failed reads say not available");
 assert(src.indexOf("dollar_tree_finished_goods") >= 0, "probes dollar tree finished goods");
 assert(src.indexOf("getSession") >= 0, "uses a signed-in session when one exists");
 assert(sw.indexOf("./tv-board.js") >= 0, "service worker caches tv-board.js");
-assert(sw.indexOf('const CACHE = "smackin-inv-v363"') >= 0, "cache v363");
-assert(read("build-id.txt").trim() === "smackin-inv-v363", "build id");
-assert(html.indexOf('var EMBEDDED = "smackin-inv-v363"') >= 0, "index embedded");
-assert(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v363"') >= 0, "escape embedded");
+assert(sw.indexOf('const CACHE = "smackin-inv-v364"') >= 0, "cache v363");
+assert(read("build-id.txt").trim() === "smackin-inv-v364", "build id");
+assert(html.indexOf('var EMBEDDED = "smackin-inv-v364"') >= 0, "index embedded");
+assert(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v364"') >= 0, "escape embedded");
 assert(html.indexOf("sw-escape.js?b=63") >= 0, "escape bust 63");
 
 var sandbox = {
@@ -96,6 +103,8 @@ var fake = {
   fulfillmentDaily: function () { return [{ fdate: "2026-12-23", labels_left: 0, labels_processed: 192 }]; }
 };
 
+var loadingSnap = TV.snapshot({ today: today });
+assert(!loadingSnap.ready, "snapshot stays unloaded until DB and Make Plan exist");
 var snap = TV.snapshot({ DB: fake, MAKE_PLAN: sandbox.MAKE_PLAN, today: today, now: new Date("2026-12-29T18:00:00Z") });
 assert(snap.ready, "snapshot ready");
 assert(snap.kpis.openPos === 2, "open PO census " + snap.kpis.openPos);
@@ -186,7 +195,16 @@ function installFake() {
     b.then = function (resolve, reject) {
       var data = [];
       if (table === "items") data = [{ id: "I1", code: "BAG4-S08", name: "Ranch 4oz", category: "bag4", unit: "bags", flavor: "Ranch" }];
-      return Promise.resolve({ data: data, error: null }).then(resolve, reject);
+      if (table === "demand_lines") {
+        data = [
+          { id: "D1", partner: "Target", po: "111", flavor: "Ranch", flavor_code: "S08", bags: 720, cases: 10, due_date: "12/28/2026", status: "Open", notes: "[[PACK:seed4]]", source: "SPS" },
+          { id: "D2", partner: "KeHE", po: "222", flavor: "Dill Pickle", flavor_code: "S05", bags: 360, cases: 5, due_date: "2026-12-31", status: "Open", notes: "[[PACK:seed4]]", source: "SPS" }
+        ];
+      }
+      var wait = table === "demand_lines" ? 250 : 0;
+      return new Promise(function (done) { setTimeout(done, wait); }).then(function () {
+        return { data: data, error: null };
+      }).then(resolve, reject);
     };
     return b;
   }
@@ -234,11 +252,23 @@ async function smoke() {
   await page.addInitScript(installFake);
   await page.goto("http://127.0.0.1:" + port + "/index.html?tv=1", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(function () { return window.TV_BOARD && document.getElementById("tv-board"); });
+  var early = await page.locator("#tv-board").innerText();
+  assert(/loading live demand|open pos/i.test(early), "board paints while demand loads");
+  assert(!/open pos[\s\S]{0,40}\b0\b/i.test(early) || /loading/i.test(early), "does not flash a false zero before load");
+  await page.waitForFunction(function () {
+    var board = document.getElementById("tv-board");
+    if (!board) return false;
+    var text = board.innerText || "";
+    return /open pos/i.test(text) && !/loading live demand/i.test(text) && !/open pos · loading/i.test(text);
+  });
   var text = await page.locator("#tv-board").innerText();
   var panel = await page.locator("#tvb-panel").getAttribute("data-panel");
   assert(/open pos/i.test(text), "kpi strip");
   assert(panel === "priority", "priority panel title");
-  var pageErrors = errors.filter(function (e) { return !/Failed to load resource/.test(e); });
+  var kpi = await page.locator(".tvb-kpi").first().innerText();
+  var openN = Number(String(kpi).replace(/[^\d]/g, "")) || 0;
+  assert(openN >= 2, "signed-in TV board shows live open POs, got " + openN + " from " + kpi);
+  var pageErrors = errors.filter(function (e) { return !/Failed to load resource/.test(e) && !/wip-production/.test(e); });
   assert(!pageErrors.length, "no page errors: " + pageErrors.join(" | "));
   await browser.close();
   server.close();

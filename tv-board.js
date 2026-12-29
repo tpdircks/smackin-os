@@ -43,7 +43,8 @@
     wake: null,
     signedIn: false,
     dtRows: null,
-    sources: { demand: "ok", shipping: "ok", fulfill: "ok", stock: "ok", forecast: "ok", dt: "ok" }
+    sources: { demand: "loading", shipping: "loading", fulfill: "loading", stock: "loading", forecast: "loading", dt: "loading" },
+    loadError: ""
   };
   var rotateTimer = null;
   var pollTimer = null;
@@ -99,11 +100,17 @@
     return d.toISOString().slice(0, 10);
   }
   function parseDue(v) {
+    if (v == null || v === "") return "";
     if (root.DEMAND && typeof root.DEMAND.dueISO === "function") {
       var iso = root.DEMAND.dueISO(v);
       if (iso) return iso;
     }
-    var s = String(v || "").trim();
+    if (Object.prototype.toString.call(v) === "[object Date]") {
+      if (isNaN(v.getTime())) return "";
+      return denverToday(v);
+    }
+    var s = String(v).trim();
+    if (!s) return "";
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
     if (m) return m[1] + "-" + m[2] + "-" + m[3];
     m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s);
@@ -283,30 +290,47 @@
     });
   }
   function probeSources() {
-    if (!sb()) return Promise.resolve(state.sources);
-    return Promise.all([
-      probeTable("dollar_tree_finished_goods", function (q) {
-        return q.select("sku,cases,units,status").eq("status", "ready_to_ship").limit(2000);
-      }),
-      probeTable("demand_lines", function (q) { return q.select("id").limit(1); }),
-      probeTable("shipping_log", function (q) { return q.select("id").limit(1); }),
-      probeTable("fulfillment_daily", function (q) { return q.select("id").limit(1); }),
-      probeTable("stock", function (q) { return q.select("item_id").limit(1); }),
-      probeTable("demand_forecast", function (q) { return q.select("id").limit(1); })
-    ]).then(function (out) {
-      var dt = out[0];
-      state.sources = {
-        dt: dt.status,
-        demand: out[1].status,
-        shipping: out[2].status,
-        fulfill: out[3].status,
-        stock: out[4].status,
-        forecast: out[5].status
-      };
-      state.dtRows = dt.status === "ok" ? mapDt(dt.rows) : null;
-      state.signedIn = !!(dt.session || out[1].session);
-      return state.sources;
+    if (!sb()) {
+      if (liveDbReady()) {
+        state.sources = { demand: "ok", shipping: "ok", fulfill: "ok", stock: "ok", forecast: "ok", dt: "ok" };
+      }
+      return Promise.resolve(state.sources);
+    }
+    return readSession().then(function (session) {
+      state.signedIn = !!session;
+      if (!session && root.SMACKIN_CONFIG && root.SMACKIN_CONFIG.SUPABASE_URL) {
+        state.sources = { demand: "signin", shipping: "signin", fulfill: "signin", stock: "signin", forecast: "signin", dt: "signin" };
+        return state.sources;
+      }
+      return Promise.all([
+        probeTable("dollar_tree_finished_goods", function (q) {
+          return q.select("sku,cases,units,status").eq("status", "ready_to_ship").limit(2000);
+        }),
+        readAllDemand(sb()),
+        probeTable("shipping_log", function (q) { return q.select("id").limit(1); }),
+        probeTable("fulfillment_daily", function (q) { return q.select("id").limit(1); }),
+        probeTable("stock", function (q) { return q.select("item_id").limit(1); }),
+        probeTable("demand_forecast", function (q) { return q.select("id").limit(1); })
+      ]).then(function (out) {
+        var dt = out[0];
+        state.sources = {
+          dt: dt.status,
+          demand: out[1].status,
+          shipping: out[2].status,
+          fulfill: out[3].status,
+          stock: out[4].status,
+          forecast: out[5].status
+        };
+        state.dtRows = dt.status === "ok" ? mapDt(dt.rows) : null;
+        state.signedIn = !!(session || dt.session);
+        if (out[1].status === "ok") state.demandRows = out[1].rows || [];
+        else state.demandRows = null;
+        return state.sources;
+      });
     }).catch(function () {
+      state.sources = {
+        demand: "fail", shipping: "fail", fulfill: "fail", stock: "fail", forecast: "fail", dt: "fail"
+      };
       return state.sources;
     });
   }
@@ -314,7 +338,12 @@
     if (!DB) return DB;
     var dt = state.sources.dt === "ok" && state.dtRows ? state.dtRows : (DB.dtFinished ? DB.dtFinished() : []);
     return {
-      demandLines: function () { return DB.demandLines ? DB.demandLines() : []; },
+      demandLines: function () {
+        var cached = DB.demandLines ? DB.demandLines() : [];
+        if (cached && cached.length) return cached;
+        if (state.demandRows && state.demandRows.length) return state.demandRows;
+        return cached || [];
+      },
       demandPoStage: function () { return DB.demandPoStage ? DB.demandPoStage() : []; },
       shippingLog: function () { return DB.shippingLog ? DB.shippingLog() : []; },
       items: function () { return DB.items ? DB.items() : []; },
@@ -333,7 +362,40 @@
     var sources = (ctx && ctx.sources) || state.sources || {};
     return sources[key] || "ok";
   }
-  function blocked(status) { return status === "signin" || status === "fail"; }
+  function blocked(status) { return status === "signin" || status === "fail" || status === "loading"; }
+  function liveDbReady() {
+    var DB = db();
+    if (!DB) return false;
+    if (typeof DB.ready === "function" && !DB.ready()) return false;
+    return true;
+  }
+  function liveLoadError() {
+    var DB = db();
+    if (state.loadError) return state.loadError;
+    if (DB && typeof DB.loadError === "function") return DB.loadError() || "";
+    return "";
+  }
+  var PAGE_ROWS = 1000;
+  function readAllDemand(client) {
+    if (!client) return Promise.resolve({ status: "fail", rows: null });
+    var rows = [];
+    function page(from) {
+      return client.from("demand_lines").select("*").order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, from + PAGE_ROWS - 1).then(function (res) {
+        if (readFailed(res)) {
+          if (denied(res) && !state.signedIn) return { status: "signin", rows: null };
+          return { status: "fail", rows: null };
+        }
+        var part = (res && res.data) || [];
+        for (var i = 0; i < part.length; i++) rows.push(part[i]);
+        if (part.length < PAGE_ROWS) return { status: "ok", rows: rows };
+        if (rows.length >= 20000) return { status: "ok", rows: rows };
+        return page(from + part.length);
+      }).catch(function () {
+        return { status: state.signedIn ? "fail" : "signin", rows: null };
+      });
+    }
+    return page(0);
+  }
   function unavailableText(status, signinText) {
     if (status === "signin") return signinText || "sign in to show";
     return "not available";
@@ -605,9 +667,12 @@
     var now = ctx.now || new Date();
     var today = ctx.today || denverToday(now);
     var filter = ctx.filter || "all";
-    var sources = ctx.sources || state.sources || {};
+    var sources = ctx.sources || (ctx.MAKE_PLAN ? { demand: "ok", shipping: "ok", fulfill: "ok", stock: "ok", forecast: "ok", dt: "ok" } : state.sources) || {};
     if (!DB || !MP) {
-      return { ready: false, today: today, kpis: {}, priority: [], retail: [], ecom: {}, cover: { rows: [] }, sources: sources };
+      return { ready: false, loading: true, today: today, kpis: {}, priority: [], retail: [], ecom: {}, cover: { rows: [] }, sources: sources };
+    }
+    if (!ctx.MAKE_PLAN && !liveDbReady()) {
+      return { ready: false, loading: true, today: today, kpis: {}, priority: [], retail: [], ecom: {}, cover: { rows: [] }, sources: sources };
     }
     if (ctx.dtFinished) {
       DB = boardDb(ctx.DB || db());
@@ -776,10 +841,17 @@
     var updated = state.loadedAt ? mtClock(state.loadedAt) : "";
     var demandNa = k.demandOk === false;
     var stockNa = k.stockOk === false;
+    var demandLoading = !snap.ready || ((snap.sources || {}).demand === "loading");
+    var demandText = demandLoading ? "…" : (demandNa ? "n/a" : fmt(k.openPos));
+    var pastText = demandLoading ? "…" : (demandNa ? "n/a" : fmt(k.pastDue));
+    var shortText = demandLoading ? "…" : (stockNa || demandNa ? "n/a" : fmt(k.bagsShort));
+    var demandLabel = demandLoading ? "Open POs · loading" : (demandNa ? "Open POs · not available" : "Open POs");
+    var pastLabel = demandLoading ? "Past due · loading" : (demandNa ? "Past due · not available" : "Past due");
+    var shortLabel = demandLoading ? "Bags short · loading" : (stockNa || demandNa ? "Bags short · not available" : "Bags short · 4 oz");
     return '<div class="tvb-kpis">' +
-      '<div class="tvb-kpi' + (demandNa ? " tvb-na" : "") + '"><div class="tvb-n">' + (demandNa ? "n/a" : fmt(k.openPos)) + '</div><div class="tvb-l">' + (demandNa ? "Open POs · not available" : "Open POs") + "</div></div>" +
-      '<div class="tvb-kpi' + (demandNa ? " tvb-na" : (k.pastDue ? " tvb-hot" : "")) + '"><div class="tvb-n">' + (demandNa ? "n/a" : fmt(k.pastDue)) + '</div><div class="tvb-l">' + (demandNa ? "Past due · not available" : "Past due") + "</div></div>" +
-      '<div class="tvb-kpi' + (stockNa || demandNa ? " tvb-na" : (k.bagsShort ? " tvb-week" : " tvb-ok")) + '"><div class="tvb-n">' + (stockNa || demandNa ? "n/a" : fmt(k.bagsShort)) + '</div><div class="tvb-l">' + (stockNa || demandNa ? "Bags short · not available" : "Bags short · 4 oz") + "</div></div>" +
+      '<div class="tvb-kpi' + (demandNa || demandLoading ? " tvb-na" : "") + '"><div class="tvb-n">' + demandText + '</div><div class="tvb-l">' + demandLabel + "</div></div>" +
+      '<div class="tvb-kpi' + (demandNa || demandLoading ? " tvb-na" : (k.pastDue ? " tvb-hot" : "")) + '"><div class="tvb-n">' + pastText + '</div><div class="tvb-l">' + pastLabel + "</div></div>" +
+      '<div class="tvb-kpi' + (stockNa || demandNa || demandLoading ? " tvb-na" : (k.bagsShort ? " tvb-week" : " tvb-ok")) + '"><div class="tvb-n">' + shortText + '</div><div class="tvb-l">' + shortLabel + "</div></div>" +
       '<div class="tvb-kpi tvb-updated' + (stale ? " tvb-stale" : "") + '"><div class="tvb-n tvb-clock" id="tvb-clock">' + esc(mtClock()) + '</div>' +
       '<div class="tvb-l" id="tvb-updated">' + (updated ? "Updated " + esc(updated) : "Loading") +
       (stale ? " · STALE" : "") + (state.offline ? " · OFFLINE" : "") + "</div></div></div>";
@@ -945,7 +1017,7 @@
       (isStale() ? '<div class="tvb-stalebar">' + (state.offline ? "Offline. Showing last load." : "Data is older than 10 minutes.") + " Last update " +
         (state.loadedAt ? esc(mtClock(state.loadedAt)) : "none") + ".</div>" : "") +
       '<section class="tvb-panel" id="tvb-panel" data-panel="' + esc(id) + '">' +
-      (snap.ready ? panelHtml(snap, id) : '<div class="tvb-empty">Loading live demand...</div>') +
+      (snap.ready ? panelHtml(snap, id) : '<div class="tvb-empty">' + (state.loadError || liveLoadError() ? "Live demand is not available." : "Loading live demand...") + "</div>") +
       "</section>" +
       '<footer class="tvb-foot"><div class="tvb-dots">' + dots + "</div>" +
       '<div class="tvb-hint">Tap or arrows to change panel. Same Make Plan and Order Board numbers.</div></footer>' +
@@ -1166,28 +1238,49 @@
 
   function refreshSnap() {
     try {
+      if (!liveDbReady()) {
+        state.snap = { ready: false, loading: true, today: denverToday(), kpis: {}, priority: [], retail: [], ecom: {}, cover: { rows: [] }, sources: state.sources };
+        return;
+      }
+      var err = liveLoadError();
+      if (err && db() && db().mode === "cloud" && !(db().demandLines && db().demandLines().length) && !(state.demandRows && state.demandRows.length)) {
+        state.sources.demand = "fail";
+        state.loadError = err;
+      }
       state.snap = snapshot({ DB: db(), filter: state.filter });
-      if (state.snap && state.snap.ready) state.loadedAt = Date.now();
+      if (state.snap && state.snap.ready && !blocked((state.sources || {}).demand)) state.loadedAt = Date.now();
     } catch (e) {
-      state.snap = state.snap || { ready: false };
+      state.loadError = String(e && e.message || e || "Live demand failed");
+      state.snap = { ready: false, loading: false, kpis: {}, priority: [], retail: [], ecom: {}, cover: { rows: [] }, sources: { demand: "fail" } };
     }
   }
 
   function recover() {
     var DB = db();
-    if (!DB || typeof DB.refresh !== "function") {
+    var start = Promise.resolve();
+    if (DB && typeof DB.ready === "function" && !DB.ready() && typeof DB.init === "function") {
+      start = Promise.resolve(DB.init());
+    } else if (!DB) {
       refreshSnap();
       if (state.open) paint();
+      if (recoverTimer) root.clearTimeout(recoverTimer);
+      recoverTimer = root.setTimeout(recover, 1000);
       return;
     }
-    Promise.resolve(DB.refresh()).then(function () {
+    start.then(function () {
+      if (DB && typeof DB.refresh === "function" && DB.mode === "cloud") return DB.refresh();
+    }).then(function () {
       return probeSources();
     }).then(function () {
       state.offline = root.navigator && root.navigator.onLine === false;
+      if (DB && typeof DB.loadError === "function") state.loadError = DB.loadError() || "";
       refreshSnap();
       if (state.open) paint();
-    }).catch(function () {
+    }).catch(function (err) {
       state.offline = true;
+      state.loadError = String(err && err.message || err || "Live demand failed");
+      state.sources.demand = "fail";
+      refreshSnap();
       if (state.open) paint();
       if (recoverTimer) root.clearTimeout(recoverTimer);
       recoverTimer = root.setTimeout(recover, 5000);
@@ -1240,11 +1333,26 @@
     paint();
     startTimers();
     requestWake();
-    probeSources().then(function () {
-      refreshSnap();
-      if (state.open) paint();
-    });
     recover();
+    bindAuthReload();
+  }
+  function bindAuthReload() {
+    if (bindAuthReload.done) return;
+    var c = sb();
+    if (!c || !c.auth || typeof c.auth.onAuthStateChange !== "function") return;
+    bindAuthReload.done = true;
+    try {
+      c.auth.onAuthStateChange(function (evt, session) {
+        state.signedIn = !!session;
+        if (!state.open) return;
+        if (session && (evt === "SIGNED_IN" || evt === "TOKEN_REFRESHED" || evt === "INITIAL_SESSION")) recover();
+        else if (!session) {
+          state.sources = { demand: "signin", shipping: "signin", fulfill: "signin", stock: "signin", forecast: "signin", dt: "signin" };
+          refreshSnap();
+          paint();
+        }
+      });
+    } catch (e) {}
   }
   function closeBoard() {
     state.open = false;
@@ -1378,9 +1486,11 @@
             paint();
           });
           if (state.open) recover();
+          bindAuthReload();
         } else if (++n > 80) root.clearInterval(iv);
       }, 150);
     }
+    bindAuthReload();
   }
 
   if (doc()) {

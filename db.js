@@ -50,14 +50,62 @@ window.DB = (function () {
   let refreshTimer = null;
   let loadGate = null;
   let loadAgain = false;
-  function noteLoaded() { lastLoadAt = Date.now(); }
+  let initDone = false;
+  let initGate = null;
+  let loadError = "";
+  function noteLoaded() { lastLoadAt = Date.now(); loadError = ""; }
+  function dbReady() { return initDone; }
+  async function waitForAuthSession() {
+    if (!sb || !sb.auth) return null;
+    try {
+      if (typeof sb.auth.getSession === "function") {
+        const got = await sb.auth.getSession();
+        if (got && got.data && got.data.session) return got.data.session;
+      }
+    } catch (e) {}
+    if (typeof sb.auth.onAuthStateChange !== "function") return null;
+    return await new Promise(function (resolve) {
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        resolve(null);
+      }, 2000);
+      try {
+        sb.auth.onAuthStateChange(function (_evt, session) {
+          if (settled || !session) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(session);
+        });
+      } catch (e2) {
+        if (!settled) { settled = true; clearTimeout(timer); resolve(null); }
+      }
+    });
+  }
+  function bindAuthReload() {
+    if (bindAuthReload.done || !sb || !sb.auth || typeof sb.auth.onAuthStateChange !== "function") return;
+    bindAuthReload.done = true;
+    try {
+      sb.auth.onAuthStateChange(function (evt, session) {
+        if (!session) return;
+        if (evt === "SIGNED_IN" || evt === "TOKEN_REFRESHED" || evt === "INITIAL_SESSION") scheduleRefresh();
+      });
+    } catch (e) {}
+  }
   async function refreshFromCloud() {
+    if (!initDone && initGate) {
+      try { await initGate; } catch (e) {}
+    }
     if (mode !== "cloud" || !sb) return;
     // A load already in flight may have read before this change committed.
     // Fold into that load so it runs once more, instead of dropping the event.
     if (loadGate) { loadAgain = true; return loadGate; }
     try { await cloud.loadAll(); noteLoaded(); emit(); }
-    catch (e) { console.warn("refresh failed", e); }
+    catch (e) {
+      loadError = String(e && e.message || e || "Cloud read failed");
+      console.warn("refresh failed", e);
+    }
   }
   // One reload for a burst of realtime events. Polling is not used.
   // The timer always forces a reload. The old 1.5s gate dropped events that
@@ -2242,19 +2290,32 @@ window.DB = (function () {
 
   // ---------- init ----------
   async function init() {
-    if (cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && window.supabase) {
-      try {
-        sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
-        await cloud.loadAll();
-        if (!cache.items.length) { await cloud.seedAll(); await cloud.loadAll(); }  // first-run bootstrap
-        mode = "cloud";
-        cloud.subscribeRealtime();
-        bindFocusRefresh();
-        return;
-      } catch (e) { console.warn("Cloud init failed, falling back to local:", e); }
-    }
-    mode = "local";
-    local.loadOrSeed();
+    if (initGate) return initGate;
+    initGate = (async function () {
+      if (cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && window.supabase) {
+        try {
+          sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+          await waitForAuthSession();
+          await cloud.loadAll();
+          if (!cache.items.length) { await cloud.seedAll(); await cloud.loadAll(); }  // first-run bootstrap
+          mode = "cloud";
+          cloud.subscribeRealtime();
+          bindFocusRefresh();
+          bindAuthReload();
+          initDone = true;
+          emit();
+          return;
+        } catch (e) {
+          loadError = String(e && e.message || e || "Cloud init failed");
+          console.warn("Cloud init failed, falling back to local:", e);
+        }
+      }
+      mode = "local";
+      local.loadOrSeed();
+      initDone = true;
+      emit();
+    })();
+    return initGate;
   }
 
   // ---- Demand lines (SPS 850 + ShipIQ import) ----
@@ -3405,7 +3466,7 @@ window.DB = (function () {
   }
 
   return {
-    init, onChange, refresh: function () { return refreshFromCloud(true); }, get mode() { return mode; },
+    init, onChange, refresh: function () { return refreshFromCloud(true); }, ready: dbReady, loadError: function () { return loadError; }, loadedAt: function () { return lastLoadAt; }, get mode() { return mode; },
     demandLines, demandPoStage, dtFinished, saveDemandPoStage, clearDemandPoStage, importDemand, reconcileDemandOpen, setDemandStatus, shipDemandPO, clearDemandBatch, clearAllDemand, remapDemandFlavors,
     productionOutput, addProdOutput, deleteProdOutput,
     lineStatus, addMachine, setLineStatus, deleteMachine,

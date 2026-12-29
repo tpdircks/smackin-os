@@ -138,9 +138,9 @@ eq(app.indexOf("POCOMBO.wire") >= 0, "wire after render");
 eq(app.indexOf("recvInvoiceTyped") >= 0, "invoice pending still follows the PO field");
 eq(html.indexOf('src="po-combobox.js?b=1"') >= 0, "script bust");
 eq(html.indexOf("po-status.js?b=4") < html.indexOf("po-combobox.js?b=1"), "loads after PO status");
-eq(html.indexOf('src="app.js?b=235"') >= 0 && html.indexOf('href="styles.css?b=62"') >= 0, "app and css bust");
-eq(sw.indexOf('"./po-combobox.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v363"') >= 0, "service worker");
-eq(read("build-id.txt").trim() === "smackin-inv-v363", "build id");
+eq(html.indexOf('src="app.js?b=236"') >= 0 && html.indexOf('href="styles.css?b=62"') >= 0, "app and css bust");
+eq(sw.indexOf('"./po-combobox.js"') >= 0 && sw.indexOf('const CACHE = "smackin-inv-v364"') >= 0, "service worker");
+eq(read("build-id.txt").trim() === "smackin-inv-v364", "build id");
 
 function serve() {
   return http.createServer(function (req, res) {

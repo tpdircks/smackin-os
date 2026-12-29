@@ -976,7 +976,25 @@
   const EXPIRY_WARN_DAYS = 30;
   function daysUntil(dstr) { if (!dstr) return null; const d = new Date(String(dstr).slice(0, 10) + "T00:00:00"); if (isNaN(d.getTime())) return null; const t = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00"); return Math.round((d - t) / 86400000); }
   // Normalize a date to sortable/comparable ISO (YYYY-MM-DD). Handles ISO and MM/DD/YYYY (SPS due dates).
-  function dueISO(d) { if (!d) return ""; d = String(d).trim(); var m = d.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + "-" + m[2] + "-" + m[3]; m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2); return ""; }
+  function dueISO(d) {
+    if (d == null || d === "") return "";
+    if (Object.prototype.toString.call(d) === "[object Date]") {
+      if (isNaN(d.getTime())) return "";
+      if (window.DEMAND && typeof DEMAND.dueISO === "function") return DEMAND.dueISO(d);
+      if (window.MAKE_PLAN && typeof MAKE_PLAN.denverISO === "function") return MAKE_PLAN.denverISO(d);
+      return d.toISOString().slice(0, 10);
+    }
+    d = String(d).trim();
+    if (!d) return "";
+    var m = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[1] + "-" + m[2] + "-" + m[3];
+    m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    if (m) {
+      var y = +m[3]; if (y < 100) y += 2000;
+      return y + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
+    }
+    return "";
+  }
   function expiringLots() { return DB.seasLots().filter(l => { const du = daysUntil(l.exp); return (l.status || "Good") !== "Quarantine" && du !== null && du <= EXPIRY_WARN_DAYS; }); }
   function alertCount() { return DB.items().filter(i => i.reorder > 0 && DB.onHand(i.id) < i.reorder).length + expiringLots().length; }
   function validLoc(code) { code = (code || "").trim().toUpperCase();
@@ -4310,8 +4328,13 @@
     const t = kind === "covered" ? L("dsCovered") : kind === "blocked" ? L("dsBlocked") : L("dsProduce");
     return '<span style="display:inline-block;padding:2px 9px;border-radius:10px;background:' + c + ';color:#222;font-size:12px;font-weight:600">' + t + '</span>';
   }
+  function planToday() {
+    if (window.MAKE_PLAN && typeof MAKE_PLAN.denverISO === "function") return MAKE_PLAN.denverISO(new Date());
+    if (window.DEMAND && typeof DEMAND.denverToday === "function") return DEMAND.denverToday(new Date());
+    return new Date().toISOString().slice(0, 10);
+  }
   function planLineOpen(r) {
-    if (window.MAKE_PLAN && typeof MAKE_PLAN.classifyLine === "function") return MAKE_PLAN.classifyLine(r, new Date()).keep;
+    if (window.MAKE_PLAN && typeof MAKE_PLAN.classifyLine === "function") return MAKE_PLAN.classifyLine(r, planToday()).keep;
     return (r.status || "Open") === "Open";
   }
   function demandPickupStates() {

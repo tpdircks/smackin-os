@@ -997,12 +997,22 @@
     return d.toISOString().slice(0, 10);
   }
   function dueISO(d) {
-    if (!d) return "";
+    if (d == null || d === "") return "";
+    if (Object.prototype.toString.call(d) === "[object Date]") {
+      if (isNaN(d.getTime())) return "";
+      if (window.DEMAND && typeof DEMAND.dueISO === "function") return DEMAND.dueISO(d);
+      if (window.MAKE_PLAN && typeof MAKE_PLAN.denverISO === "function") return MAKE_PLAN.denverISO(d);
+      return d.toISOString().slice(0, 10);
+    }
     d = String(d).trim();
+    if (!d) return "";
     var m = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) return m[1] + "-" + m[2] + "-" + m[3];
-    m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-    if (m) return m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
+    m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    if (m) {
+      var y = +m[3]; if (y < 100) y += 2000;
+      return y + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
+    }
     return "";
   }
   function poKey(s) {
@@ -1361,7 +1371,10 @@
   }
   function openDemand() {
     return arr(function () { return DB.demandLines ? DB.demandLines() : []; }).filter(function (r) {
-      if (window.MAKE_PLAN && typeof MAKE_PLAN.classifyLine === "function") return MAKE_PLAN.classifyLine(r, new Date()).keep;
+      if (window.MAKE_PLAN && typeof MAKE_PLAN.classifyLine === "function") {
+        var today = typeof MAKE_PLAN.denverISO === "function" ? MAKE_PLAN.denverISO(new Date()) : new Date().toISOString().slice(0, 10);
+        return MAKE_PLAN.classifyLine(r, today).keep;
+      }
       if (window.SPSMap && typeof SPSMap.countsForBuild === "function") return SPSMap.countsForBuild(r);
       return (r.status || "Open") === "Open";
     }).slice().sort(function (a, b) {
