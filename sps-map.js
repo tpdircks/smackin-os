@@ -860,16 +860,30 @@
     var pack = kind === "minibucket" ? 24 : ((line.pack && line.pack > 0 && kind === "seed4") ? line.pack : BAGS_PER_CASE);
     var eaches = /each|^ea$|\bea\b/i.test(uom);
     // v346: McLane sends PackValue 12 (the inner pack) on a 72-bag case priced at $108.72, so the feed counted
-    // 12 bags per case. A case unit of measure on a 4 oz seed line is always the 72-bag case unless the 850 says
-    // a bigger pack. Each-priced lines (Target, Bass Pro) still use PackValue.
-    if (!eaches && kind === "seed4" && pack < BAGS_PER_CASE) pack = BAGS_PER_CASE;
+    // 12 bags per case. v363: clamp PackValue up to 72 only when the case price indicates a 72-count case
+    // (unit price >= $60, or unitPrice/pack > $4.00 per bag). A genuine 12-count case such as Kroger
+    // $18.84 stays at the feed pack. Missing price keeps the v346 clamp and tags the row.
+    // Each-priced lines (Target, Bass Pro) still use PackValue.
+    var packNote = "";
+    if (!eaches && kind === "seed4" && pack < BAGS_PER_CASE) {
+      var casePrice = line.unitPrice;
+      var priceMissing = casePrice == null || casePrice === "" || !isFinite(Number(casePrice));
+      if (priceMissing) {
+        pack = BAGS_PER_CASE;
+        packNote = "[[PACKCLAMP:noprice]]";
+      } else {
+        var unit = Number(casePrice);
+        var perBag = pack > 0 ? unit / pack : 0;
+        if (unit >= 60 || perBag > 4) pack = BAGS_PER_CASE;
+      }
+    }
     var cases, bags;
     if (eaches) { bags = qty; cases = Math.round(qty / pack); }
     else { cases = qty; bags = qty * pack; }
     return {
       flavor: flavor || ("UNMAPPED: " + (desc || line.buyerItem || line.upc || "line")),
       code: flavor ? (FLAVOR_CODES[flavor] || "") : "",
-      cases: cases, bags: bags, components: false, pack: kind
+      cases: cases, bags: bags, components: false, pack: kind, packNote: packNote
     };
   }
 
@@ -1012,7 +1026,7 @@
         _key: "line|" + (line.lineNo || "") + "|" + (line.upc || line.buyerItem || ""),
         flavor: math.flavor, flavor_code: math.code,
         qty: line.qty || 0, cases: math.cases, bags: math.bags,
-        notes: "[[PACK:" + (math.pack || "seed4") + "]] [[SPSFEED:" + (line.lineNo || "") + ":" + (line.upc || "") + "]]" + bits + " " +
+        notes: "[[PACK:" + (math.pack || "seed4") + "]]" + (math.packNote ? " " + math.packNote : "") + " [[SPSFEED:" + (line.lineNo || "") + ":" + (line.upc || "") + "]]" + bits + " " +
           (line.description || "") + (line.buyerItem ? " · buyer " + line.buyerItem : "") +
           (line.retail != null ? " · retail " + money(line.retail) : "") + shipBits(state)
       }));
