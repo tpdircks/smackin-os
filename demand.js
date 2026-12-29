@@ -344,14 +344,33 @@
     var x = partnerNorm(a), y = partnerNorm(b);
     return !!x && x === y;
   }
+  function isDateObj(v) {
+    return Object.prototype.toString.call(v) === "[object Date]";
+  }
   function dueISO(s) {
-    var t = String(s || "").trim();
+    if (s == null || s === "") return "";
+    if (isDateObj(s)) {
+      if (isNaN(s.getTime())) return "";
+      return denverToday(s);
+    }
+    var t = String(s).trim();
+    if (!t) return "";
     var m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) return m[1] + "-" + m[2] + "-" + m[3];
     m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
     if (!m) return "";
     var y = +m[3]; if (y < 100) y += 2000;
     return y + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
+  }
+  function dayISO(today) {
+    if (today == null || today === "") return denverToday();
+    if (isDateObj(today)) {
+      if (isNaN(today.getTime())) return denverToday();
+      return denverToday(today);
+    }
+    var iso = dueISO(today);
+    if (iso) return iso;
+    return denverToday();
   }
   function isSpsDemandLine(row) {
     if (!row) return false;
@@ -397,7 +416,8 @@
   // row's status; callers leave it out of counts and Data Health lists it.
   // Same rule as SPSMap.isStaleTarget in sps-map.js. Keep the two in step.
   function weekStartISO(today) {
-    var d = new Date(String(today || denverToday()) + "T12:00:00Z");
+    var d = new Date(dayISO(today) + "T12:00:00Z");
+    if (isNaN(d.getTime())) d = new Date(denverToday() + "T12:00:00Z");
     d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
     return d.toISOString().slice(0, 10);
   }
@@ -430,7 +450,7 @@
     var n = 0;
     (lines || []).forEach(function (line) {
       if (!isLiveOpen(line)) return;
-      if (isStaleTarget(line, typeof today === "string" ? today : "")) return;
+      if (isStaleTarget(line, today || denverToday())) return;
       n += 1;
       bags += numSum(line.bags);
       keys[stageKey(line.partner, line.po)] = 1;
@@ -779,6 +799,6 @@
     return "unknown";
   }
 
-  root.DEMAND = { parseCSV, parseSPS, parseShipIQ, aggregate, orderNum, cleanPartner, detectType, FLAVOR_CODES, STYLE_MAP, BAGS_PER_CASE, VARIETY_4PACK_COMPONENTS, isVarietyFourPack, cleanFlavorText, resolveFlavor, flavorFromStyleOrDesc, reconcileOpen, openCensus, closeNote, lineMatchKey, matchesIgnoringBlankDc, poNorm, poMatch, partnerNorm, blankDcDuplicates, evidenceFromRows, evidenceFromStates, planInvoiceClose, pastDueSafety, isSpsDemandLine, denverToday, isStaleTarget, targetExceptions, weekStartISO };
+  root.DEMAND = { parseCSV, parseSPS, parseShipIQ, aggregate, orderNum, cleanPartner, detectType, FLAVOR_CODES, STYLE_MAP, BAGS_PER_CASE, VARIETY_4PACK_COMPONENTS, isVarietyFourPack, cleanFlavorText, resolveFlavor, flavorFromStyleOrDesc, reconcileOpen, openCensus, closeNote, lineMatchKey, matchesIgnoringBlankDc, poNorm, poMatch, partnerNorm, blankDcDuplicates, evidenceFromRows, evidenceFromStates, planInvoiceClose, pastDueSafety, isSpsDemandLine, denverToday, dueISO, dayISO, isStaleTarget, targetExceptions, weekStartISO };
   if (typeof module !== "undefined" && module.exports) module.exports = root.DEMAND;
 })(typeof window !== "undefined" ? window : globalThis);

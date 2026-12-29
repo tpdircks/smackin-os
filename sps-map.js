@@ -948,19 +948,39 @@
       return o.year + "-" + o.month + "-" + o.day;
     } catch (e) { return d.toISOString().slice(0, 10); }
   }
-  function weekStartISO(today) {
-    var d = new Date(String(today || denverTodayISO()) + "T12:00:00Z");
-    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-    return d.toISOString().slice(0, 10);
+  function isDateObj(v) {
+    return Object.prototype.toString.call(v) === "[object Date]";
   }
   function lineDueISO(v) {
-    var t = String(v || "").trim();
+    if (v == null || v === "") return "";
+    if (isDateObj(v)) {
+      if (isNaN(v.getTime())) return "";
+      return denverTodayISO(v);
+    }
+    var t = String(v).trim();
+    if (!t) return "";
     var m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) return m[1] + "-" + m[2] + "-" + m[3];
     m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
     if (!m) return "";
     var y = +m[3]; if (y < 100) y += 2000;
     return y + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
+  }
+  function dayISO(today) {
+    if (today == null || today === "") return denverTodayISO();
+    if (isDateObj(today)) {
+      if (isNaN(today.getTime())) return denverTodayISO();
+      return denverTodayISO(today);
+    }
+    var iso = lineDueISO(today);
+    if (iso) return iso;
+    return denverTodayISO();
+  }
+  function weekStartISO(today) {
+    var d = new Date(dayISO(today) + "T12:00:00Z");
+    if (isNaN(d.getTime())) d = new Date(denverTodayISO() + "T12:00:00Z");
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
   }
   function isStaleTarget(line, today) {
     if (!line) return false;
@@ -974,7 +994,7 @@
   }
   function countsForBuild(line, today) {
     if (!line || String(line.status || "Open") !== "Open") return false;
-    if (isStaleTarget(line, typeof today === "string" ? today : "")) return false;
+    if (isStaleTarget(line, today || denverTodayISO())) return false;
     var sps = String(line.source || "") === "SPS" || String(line.imported_by || "") === "SPS Feed" || String(line.batch_id || "") === "SPS-FEED";
     if (!sps) return true;
     var m = String(line.notes || "").match(/\[\[SPSSTAGE:([a-z0-9-]+)\]\]/);

@@ -59,8 +59,21 @@
     var per = pack === "dt275" ? DT_PALLET_BAGS : BAGS_PER_PALLET;
     return Math.round(num(bags) / per * 10) / 10;
   }
+  function isDateObj(v) {
+    return Object.prototype.toString.call(v) === "[object Date]";
+  }
   function parseDue(v) {
-    var s = String(v || "").trim();
+    if (v == null || v === "") return "";
+    if (isDateObj(v)) {
+      if (isNaN(v.getTime())) return "";
+      return denverISO(v);
+    }
+    if (root.DEMAND && typeof root.DEMAND.dueISO === "function") {
+      var fromDemand = root.DEMAND.dueISO(v);
+      if (fromDemand) return fromDemand;
+    }
+    var s = String(v).trim();
+    if (!s) return "";
     var iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
     if (iso) return iso[1] + "-" + iso[2] + "-" + iso[3];
     var us = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s);
@@ -73,18 +86,30 @@
     if (d.length < 2) d = "0" + d;
     return y + "-" + m + "-" + d;
   }
+  function dayISO(today) {
+    if (today == null || today === "") return denverISO(new Date());
+    if (isDateObj(today)) {
+      if (isNaN(today.getTime())) return denverISO(new Date());
+      return denverISO(today);
+    }
+    var iso = parseDue(today);
+    if (iso) return iso;
+    return denverISO(new Date());
+  }
   function addDays(iso, days) {
     var d = new Date(iso + "T12:00:00Z");
     d.setUTCDate(d.getUTCDate() + days);
     return d.toISOString().slice(0, 10);
   }
   function denverISO(now) {
+    var d = now instanceof Date ? now : (now == null || now === "" ? new Date() : new Date(now));
+    if (isNaN(d.getTime())) d = new Date();
     try {
       return new Intl.DateTimeFormat("en-CA", {
         timeZone: "America/Denver", year: "numeric", month: "2-digit", day: "2-digit"
-      }).format(now);
+      }).format(d);
     } catch (e) {
-      return new Date(now).toISOString().slice(0, 10);
+      return d.toISOString().slice(0, 10);
     }
   }
   function stampDenver(iso) {
@@ -191,10 +216,11 @@
   // America/Denver) is an exception, not demand. Status is not changed. It is
   // listed in Key notes and Data Health until SPS confirms what happened.
   function staleTarget(line, today) {
-    if (root.DEMAND && typeof root.DEMAND.isStaleTarget === "function") return root.DEMAND.isStaleTarget(line, today);
+    var day = dayISO(today);
+    if (root.DEMAND && typeof root.DEMAND.isStaleTarget === "function") return root.DEMAND.isStaleTarget(line, day);
     if (!line || !isTarget(line.partner)) return false;
     var due = parseDue(line.due_date);
-    return !!due && due < weekMonday(today ? new Date(today + "T12:00:00Z") : new Date());
+    return !!due && due < weekMonday(new Date(day + "T12:00:00Z"));
   }
   // keepStale: status views (awaiting pickup / past due grouping) still see the
   // Target exception rows; demand counts do not.
@@ -214,7 +240,7 @@
       if (!row) return;
       var po = String(row.po || "").trim();
       if (!po) return;
-      var pickup = parseDue(row.pickup_date || row.pickup) || String(row.pickup_date || row.pickup || "").slice(0, 10);
+      var pickup = parseDue(row.pickup_date || row.pickup) || "";
       map[poStageKey(row.partner, po)] = {
         partner: String(row.partner || ""),
         po: po,
@@ -1232,7 +1258,7 @@
   }
   function openDemandStates(lines, opts) {
     opts = opts || {};
-    var today = opts.today || denverISO(new Date());
+    var today = dayISO(opts.today);
     var bookings = opts.bookings || {};
     var marks = indexStagedPos(opts.stagedPos);
     var groups = {};
@@ -1315,6 +1341,8 @@
     bagsPerCase: bagsPerCase,
     palletsOf: palletsOf,
     denverISO: denverISO,
+    parseDue: parseDue,
+    dayISO: dayISO,
     stampDenver: stampDenver,
     businessHoursSince: businessHoursSince,
     openCensus: openCensus,
