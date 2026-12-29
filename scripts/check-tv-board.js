@@ -28,7 +28,11 @@ assert(src.indexOf("America/Denver") >= 0 && src.indexOf(" MT") >= 0, "updated t
 
 var html = read("index.html");
 var sw = read("service-worker.js");
-assert(html.indexOf('src="tv-board.js?b=1"') >= 0, "index loads tv-board.js");
+assert(html.indexOf('src="tv-board.js?b=2"') >= 0, "index loads tv-board.js");
+assert(src.indexOf("2.75 oz: sign in to show") >= 0, "unsigned 2.75 oz asks to sign in");
+assert(src.indexOf("not available") >= 0, "failed reads say not available");
+assert(src.indexOf("dollar_tree_finished_goods") >= 0, "probes dollar tree finished goods");
+assert(src.indexOf("getSession") >= 0, "uses a signed-in session when one exists");
 assert(sw.indexOf("./tv-board.js") >= 0, "service worker caches tv-board.js");
 assert(sw.indexOf('const CACHE = "smackin-inv-v362"') >= 0, "cache v362");
 assert(read("build-id.txt").trim() === "smackin-inv-v362", "build id");
@@ -109,6 +113,51 @@ assert(snap.cover.rows.length >= 1, "coverage rows");
 
 var plan = sandbox.MAKE_PLAN.fromDb(fake, new Date("2026-12-29T18:00:00Z"));
 assert(snap.kpis.bagsShort === plan.headline.toProduce, "bags short matches Make Plan to produce");
+
+var dtFake = Object.assign({}, fake, {
+  demandLines: function () {
+    return fake.demandLines().concat([
+      { partner: "Dollar Tree", po: "DT1", flavor: "Backyard BBQ 2.75 oz", flavor_code: "DT275-BBQ", bags: 1600, cases: 100, due_date: "12/21/2026", status: "Open", notes: "[[PACK:dt275]]", source: "SPS" }
+    ]);
+  },
+  dtFinished: function () { return []; }
+});
+var blocked = TV.snapshot({
+  DB: dtFake,
+  MAKE_PLAN: sandbox.MAKE_PLAN,
+  today: today,
+  now: new Date("2026-12-29T18:00:00Z"),
+  sources: { demand: "ok", shipping: "ok", fulfill: "ok", stock: "ok", forecast: "ok", dt: "signin" }
+});
+var dtRow = (blocked.priority || []).filter(function (r) { return /2\.75/.test(r.flavor); })[0];
+assert(dtRow && dtRow.unavailable, "2.75 oz row stays on the board when the table is unsigned");
+assert(dtRow.onHand == null && dtRow.bags == null, "unsigned 2.75 oz does not show 0 on hand");
+assert(dtRow.short === false && dtRow.band === "na", "unsigned 2.75 oz is not a shortage or red flag");
+assert(dtRow.note === "2.75 oz: sign in to show", "unsigned 2.75 oz asks to sign in");
+assert(blocked.kpis.flavorsShort === blocked.priority.filter(function (r) { return r.short && !r.unavailable; }).length, "unsigned 2.75 oz stays out of shortage counts");
+var coverDt = (blocked.cover.rows || []).filter(function (r) { return /2\.75/.test(r.flavor); })[0];
+assert(coverDt && coverDt.unavailable && coverDt.onHand == null && coverDt.band === "na", "coverage does not paint unsigned 2.75 oz as zero");
+
+var signed = TV.snapshot({
+  DB: dtFake,
+  MAKE_PLAN: sandbox.MAKE_PLAN,
+  today: today,
+  now: new Date("2026-12-29T18:00:00Z"),
+  sources: { demand: "ok", shipping: "ok", fulfill: "ok", stock: "ok", forecast: "ok", dt: "ok" },
+  dtFinished: [{ sku: "DT275-BBQ", status: "ready_to_ship", units: 1600, cases: 100 }]
+});
+var signedRow = (signed.priority || []).filter(function (r) { return /2\.75/.test(r.flavor); })[0];
+assert(!signedRow || signedRow.onHand === 1600 || signedRow.covered || signedRow.bags === 0, "signed-in 2.75 oz uses the real on-hand count");
+
+var noDemand = TV.snapshot({
+  DB: fake,
+  MAKE_PLAN: sandbox.MAKE_PLAN,
+  today: today,
+  sources: { demand: "fail", shipping: "fail", fulfill: "fail", stock: "ok", forecast: "ok", dt: "ok" }
+});
+assert(noDemand.kpis.demandOk === false, "failed demand read is marked unavailable");
+assert(noDemand.ecom.unavailable, "failed shipping read marks ecommerce unavailable");
+assert(noDemand.ecom.labelsUnavailable, "failed fulfillment read marks labels unavailable");
 
 function serve() {
   var http = require("http");

@@ -40,7 +40,10 @@
     loadedAt: 0,
     offline: false,
     rotateStarted: 0,
-    wake: null
+    wake: null,
+    signedIn: false,
+    dtRows: null,
+    sources: { demand: "ok", shipping: "ok", fulfill: "ok", stock: "ok", forecast: "ok", dt: "ok" }
   };
   var rotateTimer = null;
   var pollTimer = null;
@@ -214,6 +217,127 @@
   function db() { return root.DB || null; }
   function planApi() { return root.MAKE_PLAN || null; }
   function wosApi() { return root.DEMAND_WOS || null; }
+
+  var sbClient = null;
+  function authStore() {
+    try {
+      if (root.localStorage && root.localStorage.getItem("smk-persist") === "0" && root.sessionStorage) return root.sessionStorage;
+    } catch (e) {}
+    return root.localStorage || null;
+  }
+  function sb() {
+    if (sbClient) return sbClient;
+    var cfg = root.SMACKIN_CONFIG || {};
+    if (!root.supabase || !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return null;
+    try {
+      sbClient = root.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: authStore() || undefined }
+      });
+    } catch (e) { sbClient = null; }
+    return sbClient;
+  }
+  function readSession() {
+    var c = sb();
+    if (!c || !c.auth || typeof c.auth.getSession !== "function") return Promise.resolve(null);
+    return c.auth.getSession().then(function (r) {
+      return r && r.data && r.data.session ? r.data.session : null;
+    }).catch(function () { return null; });
+  }
+  function readFailed(res) {
+    if (!res) return true;
+    if (res.error) return true;
+    return false;
+  }
+  function denied(res) {
+    var err = res && res.error;
+    if (!err) return false;
+    var code = String(err.status || err.code || err.statusCode || "");
+    var msg = String(err.message || err.msg || "").toLowerCase();
+    if (code === "401" || code === "403" || code === "42501" || code === "PGRST301") return true;
+    return /jwt|permission|not authorized|row-level|401|403/.test(msg);
+  }
+  function probeTable(table, build) {
+    var c = sb();
+    if (!c) return Promise.resolve({ status: "fail", rows: null });
+    return readSession().then(function (session) {
+      state.signedIn = !!session;
+      var q = c.from(table);
+      q = build ? build(q) : q.select("*");
+      return q.then(function (res) {
+        if (!readFailed(res)) return { status: "ok", rows: res.data || [], session: session };
+        if (denied(res) && !session) return { status: "signin", rows: null, session: session };
+        return { status: "fail", rows: null, session: session };
+      }).catch(function () {
+        return { status: session ? "fail" : "signin", rows: null, session: session };
+      });
+    });
+  }
+  function mapDt(rows) {
+    return (rows || []).map(function (r) {
+      return {
+        sku: r.sku || "",
+        cases: r.cases == null || r.cases === "" ? null : Number(r.cases),
+        units: r.units == null || r.units === "" ? null : Number(r.units),
+        status: r.status || "ready_to_ship"
+      };
+    });
+  }
+  function probeSources() {
+    if (!sb()) return Promise.resolve(state.sources);
+    return Promise.all([
+      probeTable("dollar_tree_finished_goods", function (q) {
+        return q.select("sku,cases,units,status").eq("status", "ready_to_ship").limit(2000);
+      }),
+      probeTable("demand_lines", function (q) { return q.select("id").limit(1); }),
+      probeTable("shipping_log", function (q) { return q.select("id").limit(1); }),
+      probeTable("fulfillment_daily", function (q) { return q.select("id").limit(1); }),
+      probeTable("stock", function (q) { return q.select("item_id").limit(1); }),
+      probeTable("demand_forecast", function (q) { return q.select("id").limit(1); })
+    ]).then(function (out) {
+      var dt = out[0];
+      state.sources = {
+        dt: dt.status,
+        demand: out[1].status,
+        shipping: out[2].status,
+        fulfill: out[3].status,
+        stock: out[4].status,
+        forecast: out[5].status
+      };
+      state.dtRows = dt.status === "ok" ? mapDt(dt.rows) : null;
+      state.signedIn = !!(dt.session || out[1].session);
+      return state.sources;
+    }).catch(function () {
+      return state.sources;
+    });
+  }
+  function boardDb(DB) {
+    if (!DB) return DB;
+    var dt = state.sources.dt === "ok" && state.dtRows ? state.dtRows : (DB.dtFinished ? DB.dtFinished() : []);
+    return {
+      demandLines: function () { return DB.demandLines ? DB.demandLines() : []; },
+      demandPoStage: function () { return DB.demandPoStage ? DB.demandPoStage() : []; },
+      shippingLog: function () { return DB.shippingLog ? DB.shippingLog() : []; },
+      items: function () { return DB.items ? DB.items() : []; },
+      stock: function () { return DB.stock ? DB.stock() : []; },
+      stockBuild: function () { return DB.stockBuild ? DB.stockBuild() : {}; },
+      kvGet: function (k) { return DB.kvGet ? DB.kvGet(k) : null; },
+      purchaseOrders: function () { return DB.purchaseOrders ? DB.purchaseOrders() : []; },
+      dtFinished: function () { return dt || []; },
+      orders: function () { return DB.orders ? DB.orders() : []; },
+      forecast: function () { return DB.forecast ? DB.forecast() : []; },
+      onHand: function (id) { return DB.onHand ? DB.onHand(id) : 0; },
+      fulfillmentDaily: function () { return DB.fulfillmentDaily ? DB.fulfillmentDaily() : []; }
+    };
+  }
+  function srcOf(ctx, key) {
+    var sources = (ctx && ctx.sources) || state.sources || {};
+    return sources[key] || "ok";
+  }
+  function blocked(status) { return status === "signin" || status === "fail"; }
+  function unavailableText(status, signinText) {
+    if (status === "signin") return signinText || "sign in to show";
+    return "not available";
+  }
 
   function fromDbInput(DB, filter) {
     var MP = planApi();
@@ -476,13 +600,18 @@
 
   function snapshot(ctx) {
     ctx = ctx || {};
-    var DB = ctx.DB || db();
+    var DB = boardDb(ctx.DB || db());
     var MP = ctx.MAKE_PLAN || planApi();
     var now = ctx.now || new Date();
     var today = ctx.today || denverToday(now);
     var filter = ctx.filter || "all";
+    var sources = ctx.sources || state.sources || {};
     if (!DB || !MP) {
-      return { ready: false, today: today, kpis: {}, priority: [], retail: [], ecom: {}, cover: { rows: [] } };
+      return { ready: false, today: today, kpis: {}, priority: [], retail: [], ecom: {}, cover: { rows: [] }, sources: sources };
+    }
+    if (ctx.dtFinished) {
+      DB = boardDb(ctx.DB || db());
+      DB.dtFinished = function () { return ctx.dtFinished; };
     }
     var plan = fromDbInput(DB, filter);
     var pickup = pickupStates(DB, today);
@@ -523,6 +652,36 @@
         band: r.toProduce <= 0 ? "ok" : band
       };
     });
+    if (blocked(sources.dt)) {
+      priority.forEach(function (r) {
+        if (r.pack !== "dt275" && !/2\.75/.test(r.flavor || "")) return;
+        r.unavailable = true;
+        r.short = false;
+        r.covered = false;
+        r.onHand = null;
+        r.bags = null;
+        r.cases = null;
+        r.band = "na";
+        r.ready = unavailableText(sources.dt, "2.75 oz: sign in to show");
+        r.note = r.ready;
+      });
+      priority.sort(function (a, b) {
+        if (!!a.unavailable !== !!b.unavailable) return a.unavailable ? 1 : -1;
+        return (a.rank || 0) - (b.rank || 0);
+      });
+      priority.forEach(function (r, i) { r.rank = i + 1; });
+    }
+    if (blocked(sources.stock)) {
+      priority.forEach(function (r) {
+        if (r.unavailable) return;
+        r.unavailable = true;
+        r.short = false;
+        r.onHand = null;
+        r.band = "na";
+        r.ready = "not available";
+        r.note = "not available";
+      });
+    }
     var bagsShort = 0;
     if (filter === "seeds" && packs[0]) bagsShort = packs[0].headline.toProduce;
     else if (plan && plan.headline) bagsShort = plan.headline.toProduce;
@@ -533,7 +692,45 @@
       });
     }
     var ecom = ecomPanel(DB, MP, today);
+    if (blocked(sources.shipping)) {
+      ecom.unavailable = true;
+      ecom.note = unavailableText(sources.shipping, "Ecommerce: sign in to show");
+      ecom.orders = null;
+      ecom.dueToday = [];
+      ecom.dueTomorrow = [];
+      ecom.flavors = [];
+    }
+    if (blocked(sources.fulfill)) {
+      ecom.labels = null;
+      ecom.labelsUnavailable = true;
+      ecom.labelsNote = unavailableText(sources.fulfill, "Labels remaining: sign in to show");
+    }
     var cover = coverPanel(DB, today);
+    if (blocked(sources.dt) && cover.rows) {
+      cover.rows.forEach(function (r) {
+        if (!/2\.75/.test(r.flavor || "") && r.size !== "2.75 oz") return;
+        r.unavailable = true;
+        r.short = false;
+        r.onHand = null;
+        r.after = null;
+        r.toProduce = null;
+        r.band = "na";
+        r.note = unavailableText(sources.dt, "2.75 oz: sign in to show");
+      });
+    }
+    if (blocked(sources.stock) && cover.rows) {
+      cover.rows.forEach(function (r) {
+        r.unavailable = true;
+        r.short = false;
+        r.onHand = null;
+        r.band = "na";
+        r.note = "not available";
+      });
+    }
+    if (blocked(sources.demand)) {
+      cover.unavailable = true;
+      cover.note = unavailableText(sources.demand, "Finished goods: sign in to show");
+    }
     if (filter === "seeds" && cover.rows) {
       cover.rows = cover.rows.filter(function (r) {
         return !/^cashew/i.test(r.flavor) && r.flavor !== "Mini Bucket Mixed" && !/2\.75/.test(r.flavor);
@@ -550,15 +747,18 @@
         pastDue: pickup && pickup.past ? pickup.past.pos : 0,
         awaiting: pickup && pickup.awaiting ? pickup.awaiting.pos : 0,
         bagsShort: bagsShort,
-        flavorsShort: priority.length,
-        covered: covered.length
+        flavorsShort: priority.filter(function (r) { return r.short && !r.unavailable; }).length,
+        covered: covered.length,
+        demandOk: !blocked(sources.demand),
+        stockOk: !blocked(sources.stock)
       },
       priority: priority,
       covered: covered,
       retail: retail,
       ecom: ecom,
       cover: cover,
-      planNote: plan && plan.headline ? plan.headline : null
+      planNote: plan && plan.headline ? plan.headline : null,
+      sources: sources
     };
   }
 
@@ -566,6 +766,7 @@
     if (band === "hot" || band === "red") return "tvb-hot";
     if (band === "week" || band === "amber") return "tvb-week";
     if (band === "ok" || band === "green") return "tvb-ok";
+    if (band === "na") return "tvb-na";
     return "tvb-later";
   }
 
@@ -573,10 +774,12 @@
     var k = snap.kpis || {};
     var stale = isStale();
     var updated = state.loadedAt ? mtClock(state.loadedAt) : "";
+    var demandNa = k.demandOk === false;
+    var stockNa = k.stockOk === false;
     return '<div class="tvb-kpis">' +
-      '<div class="tvb-kpi"><div class="tvb-n">' + fmt(k.openPos) + '</div><div class="tvb-l">Open POs</div></div>' +
-      '<div class="tvb-kpi' + (k.pastDue ? " tvb-hot" : "") + '"><div class="tvb-n">' + fmt(k.pastDue) + '</div><div class="tvb-l">Past due</div></div>' +
-      '<div class="tvb-kpi' + (k.bagsShort ? " tvb-week" : " tvb-ok") + '"><div class="tvb-n">' + fmt(k.bagsShort) + '</div><div class="tvb-l">Bags short · 4 oz</div></div>' +
+      '<div class="tvb-kpi' + (demandNa ? " tvb-na" : "") + '"><div class="tvb-n">' + (demandNa ? "n/a" : fmt(k.openPos)) + '</div><div class="tvb-l">' + (demandNa ? "Open POs · not available" : "Open POs") + "</div></div>" +
+      '<div class="tvb-kpi' + (demandNa ? " tvb-na" : (k.pastDue ? " tvb-hot" : "")) + '"><div class="tvb-n">' + (demandNa ? "n/a" : fmt(k.pastDue)) + '</div><div class="tvb-l">' + (demandNa ? "Past due · not available" : "Past due") + "</div></div>" +
+      '<div class="tvb-kpi' + (stockNa || demandNa ? " tvb-na" : (k.bagsShort ? " tvb-week" : " tvb-ok")) + '"><div class="tvb-n">' + (stockNa || demandNa ? "n/a" : fmt(k.bagsShort)) + '</div><div class="tvb-l">' + (stockNa || demandNa ? "Bags short · not available" : "Bags short · 4 oz") + "</div></div>" +
       '<div class="tvb-kpi tvb-updated' + (stale ? " tvb-stale" : "") + '"><div class="tvb-n tvb-clock" id="tvb-clock">' + esc(mtClock()) + '</div>' +
       '<div class="tvb-l" id="tvb-updated">' + (updated ? "Updated " + esc(updated) : "Loading") +
       (stale ? " · STALE" : "") + (state.offline ? " · OFFLINE" : "") + "</div></div></div>";
@@ -589,11 +792,22 @@
   }
 
   function priorityHtml(snap) {
+    if (snap.kpis && snap.kpis.demandOk === false) {
+      return '<div class="tvb-empty tvb-na">Demand is not available.</div>';
+    }
     var rows = snap.priority || [];
     if (!rows.length) {
       return '<div class="tvb-empty tvb-ok">All covered. Nothing to make on this filter.</div>';
     }
     var body = rows.slice(0, 9).map(function (r) {
+      if (r.unavailable) {
+        return '<div class="tvb-row tvb-na">' +
+          '<div class="tvb-rank">' + r.rank + "</div>" +
+          '<div class="tvb-main"><div class="tvb-flavor">' + esc(r.title || r.flavor) + "</div>" +
+          '<div class="tvb-sub">' + esc(r.note || r.ready || "not available") + "</div></div>" +
+          '<div class="tvb-qty"><div class="tvb-qn">n/a</div><div class="tvb-qu">on hand not shown</div></div>' +
+          '<div class="tvb-flag">' + esc(r.note || r.ready || "not available") + "</div></div>";
+      }
       return '<div class="tvb-row ' + bandClass(r.band) + '">' +
         '<div class="tvb-rank">' + r.rank + "</div>" +
         '<div class="tvb-main"><div class="tvb-flavor">' + esc(r.title || r.flavor) + "</div>" +
@@ -609,6 +823,9 @@
   }
 
   function retailHtml(snap) {
+    if (snap.kpis && snap.kpis.demandOk === false) {
+      return '<div class="tvb-empty tvb-na">Retail open POs are not available.</div>';
+    }
     var rows = snap.retail || [];
     var past = (snap.kpis && snap.kpis.pastDue) || 0;
     var head = '<div class="tvb-banner' + (past ? " tvb-hot" : " tvb-ok") + '">' +
@@ -631,13 +848,17 @@
 
   function ecomHtml(snap) {
     var e = snap.ecom || {};
+    if (e.unavailable) {
+      return '<div class="tvb-empty tvb-na">' + esc(e.note || "Ecommerce is not available.") + "</div>";
+    }
     var labels = e.labels;
+    var labelsText = e.labelsUnavailable ? "n/a" : (labels ? fmt(labels.left) : "n/a");
+    var labelsLabel = e.labelsUnavailable ? (e.labelsNote || "Labels remaining · not available") : ("Labels remaining" + (labels && labels.date ? " · " + esc(prettyDay(labels.date)) : ""));
     var kpis = '<div class="tvb-mini">' +
       '<div class="tvb-kpi"><div class="tvb-n">' + fmt(e.orders) + '</div><div class="tvb-l">Unshipped orders</div></div>' +
       '<div class="tvb-kpi' + ((e.dueToday || []).length ? " tvb-hot" : "") + '"><div class="tvb-n">' + fmt((e.dueToday || []).length) + '</div><div class="tvb-l">Due today</div></div>' +
       '<div class="tvb-kpi' + ((e.dueTomorrow || []).length ? " tvb-week" : "") + '"><div class="tvb-n">' + fmt((e.dueTomorrow || []).length) + '</div><div class="tvb-l">Due tomorrow</div></div>' +
-      '<div class="tvb-kpi"><div class="tvb-n">' + (labels ? fmt(labels.left) : "n/a") + '</div><div class="tvb-l">Labels remaining' +
-      (labels && labels.date ? " · " + esc(prettyDay(labels.date)) : "") + "</div></div></div>";
+      '<div class="tvb-kpi' + (e.labelsUnavailable ? " tvb-na" : "") + '"><div class="tvb-n">' + labelsText + '</div><div class="tvb-l">' + labelsLabel + "</div></div></div>";
     var flavors = (e.flavors || []).slice(0, 10).map(function (r) {
       return '<div class="tvb-row tvb-wide tvb-later"><div class="tvb-main"><div class="tvb-flavor">' + esc(r.flavor) +
         '</div></div><div class="tvb-qty"><div class="tvb-qn">' + fmt(r.bags) + '</div><div class="tvb-qu">bags in queue</div></div></div>';
@@ -654,8 +875,16 @@
     var note = c.mode === "wos"
       ? '<p class="tvb-note">Weeks of supply from the current forecast. Red under 2, amber 2 to 4, green over 4.</p>'
       : '<p class="tvb-note">' + esc(c.note || "") + "</p>";
+    if (c.unavailable) return '<div class="tvb-empty tvb-na">' + esc(c.note || "Finished goods are not available.") + "</div>";
     if (!rows.length) return note + '<div class="tvb-empty">No finished goods coverage to show.</div>';
     var body = rows.slice(0, 8).map(function (r) {
+      if (r.unavailable) {
+        return '<div class="tvb-row tvb-wide tvb-na">' +
+          '<div class="tvb-main"><div class="tvb-flavor">' + esc(r.flavor) + "</div>" +
+          '<div class="tvb-sub">' + esc(r.note || "not available") + "</div></div>" +
+          '<div class="tvb-qty"><div class="tvb-qn">n/a</div><div class="tvb-qu">on hand not shown</div></div>' +
+          '<div class="tvb-flag">' + esc(r.note || "not available") + "</div></div>";
+      }
       if (c.mode === "wos") {
         var w = r.wos == null || !isFinite(r.wos) ? "n/a" : (Math.round(r.wos * 100) / 100).toFixed(2);
         return '<div class="tvb-row tvb-wide ' + bandClass(r.band) + '">' +
@@ -777,6 +1006,8 @@
       ".tvb-hot .tvb-n,.tvb-row.tvb-hot .tvb-qn,.tvb-banner.tvb-hot{color:#ff5a5f}",
       ".tvb-week .tvb-n,.tvb-row.tvb-week .tvb-qn{color:#f2c61e}",
       ".tvb-ok .tvb-n,.tvb-row.tvb-ok .tvb-qn,.tvb-empty.tvb-ok{color:#3ddc84}",
+      ".tvb-na,.tvb-na .tvb-n,.tvb-row.tvb-na,.tvb-row.tvb-na .tvb-qn,.tvb-row.tvb-na .tvb-flag,.tvb-row.tvb-na .tvb-flavor,.tvb-row.tvb-na .tvb-sub,.tvb-empty.tvb-na{color:#8b97a6}",
+      ".tvb-row.tvb-na{border-left-color:#4a5562}",
       ".tvb-stale .tvb-l,.tvb-stalebar{color:#ffb020}",
       ".tvb-stalebar{margin:0 22px 8px;padding:8px 12px;border-radius:10px;background:#3a2a08;font-weight:800;font-size:20px}",
       ".tvb-panel{flex:1;overflow:auto;padding:4px 22px 8px}",
@@ -949,6 +1180,8 @@
       return;
     }
     Promise.resolve(DB.refresh()).then(function () {
+      return probeSources();
+    }).then(function () {
       state.offline = root.navigator && root.navigator.onLine === false;
       refreshSnap();
       if (state.open) paint();
@@ -1006,6 +1239,10 @@
     paint();
     startTimers();
     requestWake();
+    probeSources().then(function () {
+      refreshSnap();
+      if (state.open) paint();
+    });
     recover();
   }
   function closeBoard() {
