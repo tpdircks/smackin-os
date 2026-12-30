@@ -127,8 +127,8 @@ eq(read("raw-coa.js").indexOf('toLowerCase() !== "unknown"') >= 0, "coa fallback
 var rawExp = read("raw-exp.js");
 eq(rawExp.indexOf("function suggestFireHouseLot") >= 0 && rawExp.indexOf("11/05/2027/4214") >= 0, "Fire House lot hint stays");
 eq(rawExp.indexOf("us + \"/\" + item") >= 0, "Fire House lot is still expiration plus item number");
-eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v364"') >= 0, "cache");
-eq(read("build-id.txt").trim() === "smackin-inv-v364", "build id");
+eq(read("service-worker.js").indexOf('const CACHE = "smackin-inv-v365"') >= 0, "cache");
+eq(read("build-id.txt").trim() === "smackin-inv-v365", "build id");
 var index = read("index.html");
 eq(index.indexOf('src="app.js?b=236"') >= 0, "app bust");
 eq(index.indexOf('src="db.js?b=119"') >= 0, "db bust");

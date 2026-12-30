@@ -12,6 +12,7 @@ function eq(ok, msg) { if (!ok) { failed++; console.log("FAIL: " + msg); } }
 
 var src = read("home-week.js");
 require(path.join(root, "shipping-count.js"));
+require(path.join(root, "retail-priority.js"));
 var HW = require(path.join(root, "home-week.js"));
 var F = HW.forTest;
 var T = "2026-11-24"; // Tuesday
@@ -145,8 +146,8 @@ eq(src.indexOf("setInterval") < 0 && src.indexOf("setTimeout") < 0, "no timers i
 
 // wiring
 var html = read("index.html"), sw = read("service-worker.js"), home = read("simple-home.js");
-eq(html.indexOf('src="home-week.js?b=3"') > 0 && html.indexOf('src="home-week.js?b=3"') < html.indexOf('src="simple-home.js?b=6"'), "home-week.js loads before simple-home.js");
-eq(sw.indexOf('"./home-week.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v364"') >= 0, "service worker caches home-week.js on v335");
+eq(html.indexOf('src="retail-priority.js?b=1"') > 0 && html.indexOf('src="home-week.js?b=4"') > 0 && html.indexOf('src="home-week.js?b=4"') < html.indexOf('src="simple-home.js?b=6"'), "home-week.js loads before simple-home.js");
+eq(sw.indexOf('"./home-week.js"') > 0 && sw.indexOf('const CACHE = "smackin-inv-v365"') >= 0, "service worker caches home-week.js on v335");
 var hh = home.slice(home.indexOf("function homeHtml()"), home.indexOf("function stepCard("));
 eq(hh.indexOf('week("top") + week("below")') >= 0, "Home draws the week numbers");
 eq(hh.indexOf("jobCard") < 0 && hh.indexOf("shm-roles") < 0 && hh.indexOf("W.hello") < 0, "Home has no job buttons, role picker or to-do list (v323b)");

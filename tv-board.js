@@ -526,6 +526,9 @@
       if (da !== db) return da < db ? -1 : 1;
       return a.partner.localeCompare(b.partner) || a.po.localeCompare(b.po);
     });
+    // Same pin chain as Home. See retail-priority.js.
+    var pins = (root && root.RETAIL_PRIORITY) || (typeof globalThis !== "undefined" && globalThis.RETAIL_PRIORITY);
+    if (pins && typeof pins.apply === "function") rows = pins.apply(rows, function (r) { return r.po; });
     return rows;
   }
 

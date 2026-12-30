@@ -99,11 +99,13 @@ var STILL = [
   ["OG", "OG Original", "S01"],
   ["THE OG", "OG Original", "S01"],
   ["CINNAMON CHURRO", "Cinnamon Churro", "S02"],
+  ["SUNFLOWER SEEDS CN CHRRO", "Cinnamon Churro", "S02"],
+  ["CN CHRRO", "Cinnamon Churro", "S02"],
   ["SOUR CREAM & ONION", "Sour Cream & Onion", "S11"],
   ["CHEESEBURGER", "Cheeseburger", "L25"]
 ];
 
-var UNMAPPED = ["SUNFLOWER SEED 4OZ", "PEPPER", "PEP", "PLAIN SEEDS"];
+var UNMAPPED = ["SUNFLOWER SEED 4OZ", "PEPPER", "PEP", "PLAIN SEEDS", "SMACKIN SUNFLWR SDS SR CRM ON"];
 
 function demandParsed(items) {
   var lines = ["PO Number,Record Type,Qty Ordered,Unit of Measure,Vendor Style,Product/Item Description,Partner", "PO9,H,1,CA,,,KeHE"];
@@ -234,11 +236,11 @@ DB.importDemand(remapCases.map(function (row, i) {
   var html = read("index.html");
   var sw = read("service-worker.js");
   var sync = read("supabase/functions/sps-sync/index.js");
-  eq(html.indexOf('src="demand.js?b=14"') >= 0, "demand cache bust");
-  eq(html.indexOf('src="sps-map.js?b=15"') >= 0, "sps-map cache bust");
+  eq(html.indexOf('src="demand.js?b=15"') >= 0, "demand cache bust");
+  eq(html.indexOf('src="sps-map.js?b=16"') >= 0, "sps-map cache bust");
   eq(html.indexOf('src="db.js?b=119"') >= 0, "db cache bust");
   eq(html.indexOf('src="demand-flavor-remap.js?b=1"') >= 0, "flavor remap script");
-  eq(sw.indexOf('const CACHE = "smackin-inv-v364"') >= 0, "cache v258");
+  eq(sw.indexOf('const CACHE = "smackin-inv-v365"') >= 0, "cache v258");
   eq(sw.indexOf("smackin-inv-v257") < 0, "old cache gone");
   eq(sw.indexOf("./demand-flavor-remap.js") >= 0, "flavor remap asset");
   eq(sync.indexOf('Deno.env.get("SPS_FOLDER") || "out"') >= 0, "SPS_FOLDER default is out");

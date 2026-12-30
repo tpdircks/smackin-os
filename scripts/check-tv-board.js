@@ -28,7 +28,7 @@ assert(src.indexOf("America/Denver") >= 0 && src.indexOf(" MT") >= 0, "updated t
 
 var html = read("index.html");
 var sw = read("service-worker.js");
-assert(html.indexOf('src="tv-board.js?b=3"') >= 0, "index loads tv-board.js");
+assert(html.indexOf('src="retail-priority.js?b=1"') >= 0 && html.indexOf('src="tv-board.js?b=4"') >= 0, "index loads tv-board.js");
 assert(src.indexOf("liveDbReady") >= 0 && src.indexOf("Loading live demand") >= 0, "waits for cloud load before painting demand");
 assert(src.indexOf("readAllDemand") >= 0 && src.indexOf(".range(") >= 0, "paginates demand_lines");
 assert(src.indexOf("onAuthStateChange") >= 0, "reloads after sign-in");
@@ -41,10 +41,10 @@ assert(src.indexOf("not available") >= 0, "failed reads say not available");
 assert(src.indexOf("dollar_tree_finished_goods") >= 0, "probes dollar tree finished goods");
 assert(src.indexOf("getSession") >= 0, "uses a signed-in session when one exists");
 assert(sw.indexOf("./tv-board.js") >= 0, "service worker caches tv-board.js");
-assert(sw.indexOf('const CACHE = "smackin-inv-v364"') >= 0, "cache v363");
-assert(read("build-id.txt").trim() === "smackin-inv-v364", "build id");
-assert(html.indexOf('var EMBEDDED = "smackin-inv-v364"') >= 0, "index embedded");
-assert(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v364"') >= 0, "escape embedded");
+assert(sw.indexOf('const CACHE = "smackin-inv-v365"') >= 0, "cache v363");
+assert(read("build-id.txt").trim() === "smackin-inv-v365", "build id");
+assert(html.indexOf('var EMBEDDED = "smackin-inv-v365"') >= 0, "index embedded");
+assert(read("sw-escape.js").indexOf('var EMBEDDED = "smackin-inv-v365"') >= 0, "escape embedded");
 assert(html.indexOf("sw-escape.js?b=63") >= 0, "escape bust 63");
 
 var sandbox = {
@@ -59,6 +59,7 @@ var sandbox = {
 };
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
+vm.runInNewContext(read("retail-priority.js"), sandbox);
 vm.runInNewContext(src, sandbox);
 var TV = sandbox.TV_BOARD;
 assert(TV && typeof TV.snapshot === "function", "exports snapshot");

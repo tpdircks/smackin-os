@@ -20,7 +20,7 @@
     [/cotton\s*candy/i, "Cotton Candy"],
     // v328 (TSO-16): A-Rod Honey BBQ is B4-L04. It must win before the generic BBQ rule.
     [/\ba-?rod\b|honey\s*bbq/i, "Honey BBQ (A-Rod)"],
-    [/cinnamon|churro/i, "Cinnamon Churro"],
+    [/cinnamon|churro|\bcn\s*chrro\b/i, "Cinnamon Churro"],
     [/garlic|parm|\bgrlc\b|prmsn|\bgrl\b|\bprm\b/i, "Garlic Parmesan"],
     [/backyard|bbq|barbe|\bbyrd\b/i, "Backyard BBQ"],
     [/dill|pickle|\bdll\b|\bpckl\b/i, "Dill Pickle"],

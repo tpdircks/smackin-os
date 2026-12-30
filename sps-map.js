@@ -35,7 +35,7 @@
     [/cotton\s*candy/i, "Cotton Candy"],
     // v328 (TSO-16): A-Rod Honey BBQ is B4-L04. It must win before the generic BBQ rule.
     [/\ba-?rod\b|honey\s*bbq/i, "Honey BBQ (A-Rod)"],
-    [/cinnamon|churro/i, "Cinnamon Churro"],
+    [/cinnamon|churro|\bcn\s*chrro\b/i, "Cinnamon Churro"],
     [/garlic|parm|\bgrlc\b|prmsn|\bgrl\b|\bprm\b/i, "Garlic Parmesan"],
     [/backyard|bbq|barbe|\bbyrd\b/i, "Backyard BBQ"],
     [/dill|pickle|\bdll\b|\bpckl\b/i, "Dill Pickle"],
@@ -61,7 +61,11 @@
     "085007304991": "Honey BBQ (A-Rod)",
     "860008266217": "Garlic Parmesan",
     "860008266279": "Dill Pickle",
-    "850047865984": "Cheddar Jalapeno"
+    "850047865984": "Cheddar Jalapeno",
+    // KeHE 4 oz Cinnamon Churro. UPC 860008266231, GTIN 00850047865502.
+    // Same UPC is Cinnamon Churro on Target, Bass Pro, and Scheels.
+    "860008266231": "Cinnamon Churro",
+    "850047865502": "Cinnamon Churro"
   };
   // v328 (TSO-16): VP48 on Vistar is "54 1.5 oz Sunflower Seeds Variety Bucket"
   // (buyer SMA55729, UPC 085004786591, $45 per unit). One unit is one bucket of

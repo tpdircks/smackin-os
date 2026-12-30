@@ -78,10 +78,10 @@ assert(read("app.js").indexOf("classifyLine(r, new Date())") < 0, "Order Board n
 assert(read("app.js").indexOf("MAKE_PLAN.classifyLine(r, planToday())") >= 0, "Order Board passes a Denver date string");
 assert(read("dept-homes.js").indexOf("classifyLine(r, new Date())") < 0, "demand home no longer passes a Date into classifyLine");
 assert(read("index.html").indexOf("app.js?b=236") >= 0, "app cache bust");
-assert(read("index.html").indexOf("demand.js?b=14") >= 0, "demand cache bust");
+assert(read("index.html").indexOf("demand.js?b=15") >= 0, "demand cache bust");
 assert(read("index.html").indexOf("make-plan.js?b=10") >= 0, "make-plan cache bust");
 assert(read("index.html").indexOf("dept-homes.js?b=50") >= 0, "dept-homes cache bust");
-assert(read("index.html").indexOf("sps-map.js?b=15") >= 0, "sps-map cache bust");
+assert(read("index.html").indexOf("sps-map.js?b=16") >= 0, "sps-map cache bust");
 
 function serve() {
   var http = require("http");
