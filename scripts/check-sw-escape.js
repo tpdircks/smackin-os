@@ -11,7 +11,7 @@ var fail = [];
 function eq(cond, msg) { if (!cond) fail.push(msg); }
 function read(rel) { return fs.readFileSync(path.join(root, rel), "utf8"); }
 
-var BUILD = "smackin-inv-v364";
+var BUILD = "smackin-inv-v365";
 var sw = read("service-worker.js");
 var html = read("index.html");
 var boot = read("sw-boot.js");
@@ -50,8 +50,8 @@ var escape = require(path.join(root, "sw-escape.js"));
 eq(escape.EMBEDDED === BUILD, "export embedded");
 eq(escape.versionNum("smackin-inv-v253") === 253, "version parse");
 eq(escape.chooseTarget(BUILD, "smackin-inv-v254") === BUILD, "older probe does not downgrade");
-eq(escape.chooseTarget(BUILD, "smackin-inv-v364") === "smackin-inv-v364", "newer probe wins");
-eq(escape.parseId("\nsmackin-inv-v364\n") === BUILD, "parse id");
+eq(escape.chooseTarget(BUILD, "smackin-inv-v366") === "smackin-inv-v366", "newer probe wins");
+eq(escape.parseId("\nsmackin-inv-v365\n") === BUILD, "parse id");
 eq(escape.isSmackinReg({
   scope: "https://tpdircks.github.io/smackin-os/",
   active: { scriptURL: "https://tpdircks.github.io/smackin-os/service-worker.js" }

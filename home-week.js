@@ -404,6 +404,9 @@
       if (r.eff) for (var i = 0; i < out.length; i++) { if (out[i].eff && out[i].eff > r.eff) { at = i; break; } }
       out.splice(at, 0, r);
     });
+    // Pin chain from retail-priority.js (Home and TV board share it).
+    var pins = (root && root.RETAIL_PRIORITY) || (typeof globalThis !== "undefined" && globalThis.RETAIL_PRIORITY);
+    if (pins && typeof pins.apply === "function") out = pins.apply(out, function (r) { return r.key || r.po; });
     // progress from the daily retail log (production_pallets). Only TARGET-tagged
     // cases name a customer, so only Target POs can be measured. Cases count from
     // the day after the last Target load left, filled in rank order.
